@@ -315,13 +315,15 @@ class Pane(ctx: Context, val side: Int, private val host: Host) : FrameLayout(ct
     }
 
     /** Everything set for where [op] is now. */
+    /** Something is out, or a finger has just taken a line and is about to draw it. */
+    private val out get() = op > 0f || held
     private fun shape() {
         if (width == 0) return
         val t = op.coerceIn(0f, 1.05f); val still = moving == 0 && !held; lines.dim = if (op >= 1f) 0f else 1 - t.coerceAtMost(1f) * .85f; val at = seek != null
         homeHead.alpha = (1 - t * 2).coerceIn(0f, 1f); homeHead.visibility = if (homeHead.alpha > 0f && !at) VISIBLE else INVISIBLE; foldHead.alpha = (t * 2 - 1).coerceIn(0f, 1f); foldHead.visibility = if (foldHead.alpha > 0f && !at) VISIBLE else INVISIBLE; findHead.visibility = if (at) VISIBLE else INVISIBLE
         lines.importantForAccessibility = if (op > .5f) IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS else IMPORTANT_FOR_ACCESSIBILITY_AUTO
-        fold.visibility = if (op > 0f) VISIBLE else INVISIBLE; if (((if (op > .5f || at) 1 else 0)) != tinted) tint()
-        if (op > 0f) {
+        fold.visibility = if (out) VISIBLE else INVISIBLE; if (((if (op > .5f || at) 1 else 0)) != tinted) tint()
+        if (out) {
             val y = lipY(); val l = edge.left + column.toFloat(); val r = (width - edge.right).toFloat(); val k = t.coerceAtMost(1.03f); fun mix(a: Float, b: Float) = a + (b - a) * k
             lip.x0 = mix(from.x0, l); lip.x1 = mix(from.x1, r); lip.y0 = mix(from.y0, y); lip.y1 = mix(from.y1, y); lip.sag = mix(from.sag, (16 + 10 * fromW) * d); lip.aside = pa; lip.at = .5f
             fold.cutting = !(still && op >= 1f); val ft = fold.top; grid.translationY = if (still) 0f else (1 - t.coerceAtMost(1f)) * (from.y0 - ft); fold.alpha = (t * 7).coerceIn(0f, 1f)
@@ -333,10 +335,10 @@ class Pane(ctx: Context, val side: Int, private val host: Host) : FrameLayout(ct
 
     private fun drawOver(c: Canvas) {
         val now = SystemClock.uptimeMillis()
-        if (op > 0f) { val t = op.coerceIn(0f, 1f); val deep = lip.y0 + lip.sag + 8 * d; Skin.foot(c, lip, host.front, d, deep + (height + 4 * d - deep) * (t * 1.1f).coerceAtMost(1f), (t * 3).coerceAtMost(1f)); Skin.thread(c, lip, d, Kit.CHAMPAGNE, 1.6f); Skin.lamp(c, lip, d, .6f, t) }
+        if (out) { val t = op.coerceIn(0f, 1f); val deep = lip.y0 + lip.sag + 8 * d; Skin.foot(c, lip, host.front, d, deep + (height + 4 * d - deep) * (t * 1.1f).coerceAtMost(1f), (t * 3).coerceAtMost(1f)); Skin.thread(c, lip, d, Kit.CHAMPAGNE, 1.6f); Skin.lamp(c, lip, d, .6f, t) }
         for (l in lights) {
             val k = ((now - l.start) / l.long.toFloat()).coerceIn(0f, 1f); if (now < l.start || k >= 1f) continue
-            val s = if (l.row == null) (if (op > 0f) lip else continue) else lines.hang(lines.rows.firstOrNull { it.path == l.row } ?: continue, Strand()); val e = 1 - Math.pow(1.0 - k, 2.2).toFloat(); val f = Math.pow(1.0 - k, .6).toFloat()
+            val s = if (l.row == null) (if (out) lip else continue) else lines.hang(lines.rows.firstOrNull { it.path == l.row } ?: continue, Strand()); val e = 1 - Math.pow(1.0 - k, 2.2).toFloat(); val f = Math.pow(1.0 - k, .6).toFloat()
             for (end in if (l.to != null) floatArrayOf(l.to) else floatArrayOf(0f, 1f)) { val u = l.u + (end - l.u) * e; for (j in 0..6) { val v = u + (l.u - u) * j / 14f; Skin.spark(c, s.x(v), s.y(v), (if (j == 0) 26 else 15 - j) * d, f * (1 - j / 8f)) } }
         }
     }

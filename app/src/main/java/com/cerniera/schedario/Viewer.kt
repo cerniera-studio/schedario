@@ -126,6 +126,8 @@ class Viewer(private val act: Activity, list: List<Item>, at: Int, private val c
             }
             MotionEvent.ACTION_POINTER_DOWN -> on = -1
             MotionEvent.ACTION_MOVE -> { pace?.addMovement(e); return begins(e) }
+            // The lift can be the first sign of a very quick swipe
+            MotionEvent.ACTION_UP -> if (begins(e)) { onTouchEvent(e); return true }
         }
         return false
     }
@@ -146,14 +148,9 @@ class Viewer(private val act: Activity, list: List<Item>, at: Int, private val c
     override fun onTouchEvent(e: MotionEvent): Boolean {
         pace?.addMovement(e)
         when (e.actionMasked) {
-            MotionEvent.ACTION_MOVE -> if (begins(e)) {
-                if (on == 1) {
-                    val raw = from + e.x - x0; val end = raw > 0 && at == 0 || raw < 0 && at == list.size - 1
-                    x = if (end) Glide.give(raw, width.toFloat()) else raw; place()
-                } else { val dy = (e.y - y0).coerceAtLeast(0f); stage.translationY = dy; background?.alpha = (255 * (1 - dy / height)).toInt().coerceIn(60, 255) }
-            }
+            MotionEvent.ACTION_MOVE -> if (begins(e)) follow(e)
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                pace?.computeCurrentVelocity(1000, 12000f); val up = e.actionMasked == MotionEvent.ACTION_UP
+                pace?.computeCurrentVelocity(1000, 12000f); val up = e.actionMasked == MotionEvent.ACTION_UP; if (up && begins(e)) follow(e)
                 if (on == 1) {
                     val v = if (up) pace?.xVelocity ?: 0f else 0f; val w = width.toFloat()
                     val to = if (Glide.onward(abs(x), w, if (x < 0) -v else v, 360 * d)) at - (if (x > 0) 1 else -1) else at
@@ -163,6 +160,13 @@ class Viewer(private val act: Activity, list: List<Item>, at: Int, private val c
             }
         }
         return true
+    }
+
+    private fun follow(e: MotionEvent) {
+        if (on == 1) {
+            val raw = from + e.x - x0; val end = raw > 0 && at == 0 || raw < 0 && at == list.size - 1
+            x = if (end) Glide.give(raw, width.toFloat()) else raw; place()
+        } else { val dy = (e.y - y0).coerceAtLeast(0f); stage.translationY = dy; background?.alpha = (255 * (1 - dy / height)).toInt().coerceIn(60, 255) }
     }
 
     override fun onKeyDown(k: Int, e: android.view.KeyEvent) = when (k) {

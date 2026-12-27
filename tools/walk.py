@@ -53,7 +53,7 @@ def cell(s, name, pane=None):
                 if c["name"] == name: return mid(c["box"])
     say(False, f"{name} isn't on screen"); return 10, 400
 def tap(xy): sh("input", "tap", str(xy[0]), str(xy[1])); time.sleep(.9)
-def hold(xy): sh("input", "swipe", *map(str, (*xy, *xy)), "900"); time.sleep(.8)
+def hold(xy): sh("input", "swipe", *map(str, (*xy, *xy)), "1800"); time.sleep(.8)
 def finger(what, x, y): sh("input", "motionevent", what, str(int(x)), str(int(y)))
 def back(): sh("input", "keyevent", "KEYCODE_BACK"); time.sleep(1)
 def words(w):
@@ -107,7 +107,7 @@ if not A16:
         if by == "Size": shot("05-view")
         words(by); back(); s = until(lambda s: not s["sheet"] and s["panes"][1]["cells"]); want = s["panes"][1]["items"]; got = []
         tap(cell(s, want[0], 1)); s = until(lambda s: s["viewer"]); got.append(s["viewer"])
-        for _ in range(4): sh("input", "swipe", *map(str, (int(w * .8), h // 2, int(w * .25), h // 2, 160))); time.sleep(.7); got.append(state(.5)["viewer"])
+        for _ in range(4): sh("input", "swipe", *map(str, (int(w * .8), h // 2, int(w * .25), h // 2, 160))); time.sleep(.7); got.append(state(.9)["viewer"])
         say(got == want[:5], f"Viewer follows {by}: {got}" + ("" if got == want[:5] else f", the folder says {want[:5]}")); 
         if by == "Size":
             disk = sorted(((int(l.split()[0]), l.split(" ", 1)[1].rsplit("/", 1)[1]) for l in sh(f"stat -c '%s %n' /sdcard/Pictures/Coast/*").splitlines()), reverse=True); say([n for _, n in disk][:5] == want[:5], "Size order matches the sizes on disk")

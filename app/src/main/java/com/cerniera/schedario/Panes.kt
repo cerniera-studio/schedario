@@ -251,7 +251,9 @@ class Panes(private val act: Activity, host: Pane.Host, private val calls: Calls
             }
             MotionEvent.ACTION_POINTER_DOWN -> if (drag?.on != true) drag = null
             MotionEvent.ACTION_MOVE -> { pace?.addMovement(e); return begins(e) }
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> drag = null
+            // A swipe so quick, or a phone so busy, that the lift is the first sign of it
+            MotionEvent.ACTION_UP -> { if (begins(e)) { onTouchEvent(e); return true }; drag = null }
+            MotionEvent.ACTION_CANCEL -> drag = null
         }
         return false
     }
@@ -276,16 +278,22 @@ class Panes(private val act: Activity, host: Pane.Host, private val calls: Calls
         val g = drag ?: return e.actionMasked == MotionEvent.ACTION_DOWN
         when (e.actionMasked) {
             MotionEvent.ACTION_MOVE -> if (begins(e)) {
-                fy = e.y; val w = width.toFloat(); val raw = g.from + e.x - g.x0
-                x = if (raw < 0) Glide.give(raw, w) else if (raw > w) w + Glide.give(raw - w, w) else raw
-                place(); pace?.computeCurrentVelocity(1000); hush(abs(pace?.xVelocity ?: 0f) > 1100 * d)
+                follow(g, e); pace?.computeCurrentVelocity(1000); hush(abs(pace?.xVelocity ?: 0f) > 1100 * d)
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                // Where the finger left counts, even if no move told of it
+                if (e.actionMasked == MotionEvent.ACTION_UP && begins(e)) follow(g, e)
                 pace?.computeCurrentVelocity(1000, 12000f); val v = if (e.actionMasked == MotionEvent.ACTION_UP && g.on) pace?.xVelocity ?: 0f else 0f
                 drag = null; settle(if (Glide.onward(x, width.toFloat(), v, 360 * d)) 0 else 1, v)
             }
         }
         return true
+    }
+
+    private fun follow(g: Drag, e: MotionEvent) {
+        fy = e.y; val w = width.toFloat(); val raw = g.from + e.x - g.x0
+        x = if (raw < 0) Glide.give(raw, w) else if (raw > w) w + Glide.give(raw - w, w) else raw
+        place()
     }
 
     // ---- Carrying -------------------------------------------------------------------------------------

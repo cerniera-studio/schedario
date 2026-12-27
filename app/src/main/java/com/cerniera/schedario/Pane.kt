@@ -23,6 +23,7 @@ class Pane(ctx: Context, val side: Int, private val host: Host) : FrameLayout(ct
         fun look(path: String): Look?
         fun opened(p: Pane, i: Item)
         fun held(p: Pane, i: Item, cell: Cell): Boolean
+        fun choose(p: Pane, i: Item)
         fun changed(p: Pane)
     }
 
@@ -37,12 +38,35 @@ class Pane(ctx: Context, val side: Int, private val host: Host) : FrameLayout(ct
     private var turn = 0
     private var cols = 2
 
-    val grid = GridView(ctx).apply {
+    /**
+     * The hold is timed here, not by the list: Android's own forgets a hold when the list is set again
+     * under the finger, as it is while drawers fill, and then takes the lift for a tap.
+     */
+    private var touched: String? = null; private var tx = 0f; private var ty = 0f; private var finger = false
+    private val holding = Runnable {
+        val was = touched ?: return@Runnable; val c = cellAt(tx, ty) ?: return@Runnable
+        c.item?.takeIf { it.path == was }?.let { touched = null; host.held(this, it, c) }
+    }
+    private inner class Grid(c: Context) : GridView(c) {
+        private val slop = android.view.ViewConfiguration.get(c).scaledTouchSlop
+        override fun dispatchTouchEvent(e: android.view.MotionEvent): Boolean {
+            when (e.actionMasked) {
+                android.view.MotionEvent.ACTION_DOWN -> { finger = true; tx = e.x; ty = e.y; touched = cellAt(tx, ty)?.item?.path; removeCallbacks(holding); if (touched != null) postDelayed(holding, android.view.ViewConfiguration.getLongPressTimeout().toLong()) }
+                android.view.MotionEvent.ACTION_MOVE -> if (kotlin.math.hypot(e.x - tx, e.y - ty) > slop) removeCallbacks(holding)
+                android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> { finger = false; removeCallbacks(holding) }
+                else -> removeCallbacks(holding)
+            }
+            return super.dispatchTouchEvent(e)
+        }
+    }
+
+    val grid: GridView = Grid(ctx).apply {
         id = if (side == 0) R.id.pane_left else R.id.pane_right
         clipToPadding = false; isVerticalScrollBarEnabled = false; overScrollMode = View.OVER_SCROLL_NEVER
         selector = android.graphics.drawable.ColorDrawable(0); stretchMode = GridView.STRETCH_COLUMN_WIDTH; isVerticalFadingEdgeEnabled = false
         setOnItemClickListener { _, _, n, _ -> items.getOrNull(n)?.let { host.opened(this@Pane, it) } }
-        setOnItemLongClickListener { _, v, n, _ -> items.getOrNull(n)?.let { host.held(this@Pane, it, v as Cell) } ?: false }
+        // From TalkBack or a keyboard there is no finger to carry with, so a long press chooses
+        setOnItemLongClickListener { _, _, n, _ -> if (!finger) items.getOrNull(n)?.let { host.choose(this@Pane, it) }; true }
     }
     private val empty = ctx.text("", 16f, Kit.MUTED).apply { gravity = Gravity.CENTER; setPadding(ctx.px(36), 0, ctx.px(36), 0); visibility = View.GONE }
 

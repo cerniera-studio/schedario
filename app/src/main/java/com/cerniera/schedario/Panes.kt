@@ -113,6 +113,16 @@ class Panes(private val act: Activity, host: Pane.Host, private val calls: Calls
         val m = choose(w, h); if (m != mode) { mode = m; stop() }
         fun View.size(a: Int, b: Int) = measure(MeasureSpec.makeMeasureSpec(a.coerceAtLeast(0), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(b.coerceAtLeast(0), MeasureSpec.EXACTLY))
         val pw = if (mode == Mode.SIDE) w / 2 else w; val ph = if (mode == Mode.STACK) h / 2 else h
+        // Everything that changes a pane's or a title's own room is settled here, before it is measured. Done while
+        // laying out, Android drops the next request to lay out, and a sheet or a bar is left where it was
+        val side = act.px(14); val one = mode == Mode.ONE; val foot = if (one && !short) bars[3] + act.px(80) else bars[3] + act.px(14)
+        panes.forEachIndexed { i, p ->
+            // Kept clear of the crease on the side that meets it
+            val fold = act.px(22)
+            p.inset(if (mode == Mode.SIDE && i == 1) fold else side + bars[0], (if (mode == Mode.STACK && i == 1) act.px(4) else bars[1]) + headH,
+                if (mode == Mode.SIDE && i == 0) fold else side + bars[2], if (mode == Mode.STACK && i == 0) act.px(20) else foot + (if (low.childCount > 0 && (mode != Mode.SIDE || i == lowSide)) act.px(64) else 0))
+        }
+        heads.forEachIndexed { i, x -> x.arrange(!one, if (!one && i == 1) act.px(66) else 0, if (mode == Mode.SIDE && i == 1) act.px(28) else act.px(20), bars[2] + act.px(16)) }
         panes.forEachIndexed { i, p -> p.size(if (mode == Mode.SIDE && i == 1) w - pw else pw, if (mode == Mode.STACK && i == 1) h - ph else ph); shades[i].size(pw, ph) }
         val dockH = act.px(56)
         val dockW = if (short) minOf(act.px(392), w / 2) else minOf(w - bars[0] - bars[2] - act.px(24), act.px(480))
@@ -130,7 +140,7 @@ class Panes(private val act: Activity, host: Pane.Host, private val calls: Calls
     override fun onLayout(ch: Boolean, l: Int, t: Int, r: Int, b: Int) {
         val w = r - l; val h = b - t
         fun View.at(x: Int, y: Int) = layout(x, y, x + measuredWidth, y + measuredHeight)
-        val side = act.px(14); val one = mode == Mode.ONE; val foot = if (one && !short) bars[3] + act.px(80) else bars[3] + act.px(14)
+        val one = mode == Mode.ONE
         when (mode) {
             Mode.ONE -> panes.forEach { it.at(0, 0) }
             Mode.SIDE -> { left.at(0, 0); right.at(w / 2, 0) }
@@ -138,18 +148,13 @@ class Panes(private val act: Activity, host: Pane.Host, private val calls: Calls
         }
         panes.forEachIndexed { i, p ->
             shades[i].layout(p.left, p.top, p.right, p.bottom)
-            // Kept clear of the crease on the side that meets it
-            val fold = act.px(22)
-            p.inset(if (mode == Mode.SIDE && i == 1) fold else side + bars[0], (if (mode == Mode.STACK && i == 1) act.px(4) else bars[1]) + headH,
-                if (mode == Mode.SIDE && i == 0) fold else side + bars[2], if (mode == Mode.STACK && i == 0) act.px(20) else foot + (if (low.childCount > 0 && (mode != Mode.SIDE || i == lowSide)) act.px(64) else 0))
             p.translationZ = 0f
         }
         heads[0].at(if (one) bars[0] else bars[0].coerceAtMost(w), bars[1])
         when (mode) { Mode.ONE -> heads[1].at(bars[0], bars[1]); Mode.SIDE -> heads[1].at(w / 2, bars[1]); Mode.STACK -> heads[1].at(bars[0], h / 2 + act.px(4)) }
-        heads.forEachIndexed { i, x -> x.arrange(!one, if (!one && i == 1) act.px(66) else 0, if (mode == Mode.SIDE && i == 1) act.px(28) else act.px(20), bars[2] + act.px(16)) }
         if (short && one) dock.at(w - bars[2] - act.px(12) - dock.measuredWidth, bars[1] + (headH - dock.measuredHeight) / 2)
         else dock.at((w - dock.measuredWidth) / 2, h - bars[3] - act.px(12) - dock.measuredHeight)
-        dock.visibility = if (one) VISIBLE else GONE
+        if (!one) dock.visibility = INVISIBLE else if (low.childCount == 0) dock.visibility = VISIBLE
         val sy = (headH - swatch.measuredHeight) / 2 - if (short) 0 else act.px(6)
         when {
             short && one -> swatch.at(dock.left - act.px(9) - swatch.measuredWidth, bars[1] + sy)
@@ -158,8 +163,8 @@ class Panes(private val act: Activity, host: Pane.Host, private val calls: Calls
         }
         when (mode) { Mode.ONE -> seam.at(-seam.measuredWidth / 2, 0); Mode.SIDE -> seam.at(w / 2 - seam.measuredWidth / 2, 0); Mode.STACK -> seam.at(0, h / 2 - seam.measuredHeight / 2) }
         seam.across = mode == Mode.STACK
-        veilTop.at(0, 0); veilMid.at(0, h / 2 + act.px(1)); veilMid.visibility = if (mode == Mode.STACK) VISIBLE else GONE
-        veilLow.at(0, h - veilLow.measuredHeight); veilLow.visibility = if (one && !short) VISIBLE else GONE
+        veilTop.at(0, 0); veilMid.at(0, h / 2 + act.px(1)); veilMid.visibility = if (mode == Mode.STACK) VISIBLE else INVISIBLE
+        veilLow.at(0, h - veilLow.measuredHeight); veilLow.visibility = if (one && !short) VISIBLE else INVISIBLE
         tag.at(0, 0)
         low.at(if (mode == Mode.SIDE) panes[lowSide].let { it.left + (it.width - low.measuredWidth) / 2 } else (w - low.measuredWidth) / 2, h - bars[3] - act.px(if (one && !short) 12 else 14) - low.measuredHeight)
         carried?.at(0, 0)
@@ -414,7 +419,7 @@ class Panes(private val act: Activity, host: Pane.Host, private val calls: Calls
         }
         fun arrange(own: Boolean, room: Int, start: Int, end: Int) {
             setPadding(start, 0, if (own) end else 0, if (short) 0 else act.px(8)); val v = if (own) VISIBLE else GONE; val size = if (short) 28f else 36f
-            if (gap.layoutParams.width != room || back.visibility != v || title.tag != size) { title.tag = size; back.visibility = v; view.visibility = v; gap.layoutParams = LayoutParams(room, 1); title.textSize = size; post { requestLayout() } }
+            if (gap.layoutParams.width != room || back.visibility != v || title.tag != size) { title.tag = size; back.visibility = v; view.visibility = v; gap.layoutParams = LayoutParams(room, 1); title.textSize = size }
         }
         fun tell(p: Pane) {
             title.text = Reader.title(p.path); back.isEnabled = p.path != Reader.HOME.path

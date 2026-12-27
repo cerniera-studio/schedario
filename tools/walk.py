@@ -9,7 +9,10 @@ def sh(*a, t=90):
     try: return subprocess.run(["adb", "shell", *a], capture_output=True, text=True, timeout=t, stdin=subprocess.DEVNULL).stdout.replace("\r", "")
     except subprocess.TimeoutExpired: return ""
 def say(ok, words):
-    global bad; bad += not ok; line = ("::notice::" if ok else "::error::") + words; print(line, flush=True); log.write(line + "\n"); log.flush()
+    global bad; bad += not ok
+    if not ok:
+        shot(f"wrong-{bad}"); print(sh("run-as", PKG, "cat", "files/layout.json")[:1500], flush=True)
+    line = ("::notice::" if ok else "::error::") + words; print(line, flush=True); log.write(line + "\n"); log.flush()
 def shot(n):
     with open(f"shot-{'a16-' if A16 else ''}{n}.png", "wb") as f: subprocess.run(["adb", "exec-out", "screencap", "-p"], stdout=f, timeout=60)
 def state(wait=.8):
@@ -184,6 +187,7 @@ if not A16:
     sh("wm", "size", COVER[0]); time.sleep(4); s = state(); shot("15-folded-with-picture"); say(s["viewer"] == v and v != "", f"Folding keeps {v} open")
 
 sh("settings", "put", "system", "user_rotation", "0"); sh("wm", "size", "reset"); sh("wm", "density", "reset")
+n = sh("logcat", "-d").count("improperly called by com.cerniera.schedario"); say(n == 0, f"Nothing asks to be laid out while it is being laid out ({n} times)")
 say(not crashed(), "No crash" if not crashed() else "Schedario crashed")
 c = sh("logcat", "-b", "crash", "-d"); print(c[-6000:]) if PKG in c else None
 open("app-log.txt", "w").write(sh("logcat", "-d") if not A16 else c); sys.exit(1 if bad else 0)

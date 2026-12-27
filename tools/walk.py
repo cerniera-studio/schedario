@@ -94,9 +94,8 @@ if not A16:
     # ---- The swipe between panes, from the middle of the list -------------------------------------------
     shape(*COVER, 0); s = go("--es", "left", "Download", "--es", "right", "home", "--ei", "now", "1"); shot("02-cover-phone"); w, h = s["view"]
     say(s["mode"] == "ONE" and s["now"] == 1, "Cover: one pane, the right one first")
-    # In one breath on the phone itself: a pause before moving would be a hold
-    path = lambda a, b: "; ".join(f"input motionevent MOVE {int(w * (.3 + k * .05))} {h // 2}" for k in range(a, b))
-    sh(f"input motionevent DOWN {int(w * .3)} {h // 2}; {path(1, 9)}; screencap -p /data/local/tmp/mid.png; {path(9, 13)}; input motionevent UP {int(w * .9)} {h // 2}")
+    # One stroke on the phone itself, pictured on the way: a pause before moving would be a hold
+    sh(f"input swipe {int(w * .3)} {h // 2} {int(w * .9)} {h // 2} 3000 & sleep 2.2; screencap -p /data/local/tmp/mid.png; wait")
     subprocess.run(["adb", "pull", "/data/local/tmp/mid.png", "shot-03-cover-swipe.png"], stdout=subprocess.DEVNULL); s = until(lambda s: s["now"] == 0); say(s["now"] == 0, "Cover: a swipe right brings the left pane"); shot("04-cover-left")
     sh("input", "swipe", *map(str, (int(w * .7), h // 2, int(w * .45), h // 2, 90))); s = until(lambda s: s["now"] == 1); say(s["now"] == 1, "Cover: a flick left goes back")
     sh("input", "swipe", *map(str, (w // 2, int(h * .7), w // 2, int(h * .4), 300))); s = state(); say(s["now"] == 1, "Cover: scrolling up and down leaves the pane alone")

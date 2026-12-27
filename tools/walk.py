@@ -20,6 +20,8 @@ def state(wait=.8):
     for _ in range(6):
         try: return json.loads(sh("run-as", PKG, "cat", "files/layout.json"))
         except Exception: time.sleep(1)
+    if "Closed\nunexpectedly" in sh("uiautomator dump /sdcard/ui.xml >/dev/null; cat /sdcard/ui.xml").replace("&#10;", "\n") or crashed():
+        say(False, "Schedario crashed: " + sh("logcat", "-b", "crash", "-d")[-2500:]); sys.exit(1)
     say(False, "nothing recorded"); return {"panes": [{"path": "", "items": [], "cells": [], "box": [0, 0, 1, 1]}] * 2, "now": 0, "viewer": "", "note": "", "said": "", "chosen": 0, "mode": "", "sheet": False}
 def until(ok, t=10):
     end = time.time() + t; s = state(.5)

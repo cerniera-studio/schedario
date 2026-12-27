@@ -43,6 +43,7 @@ object Phone {
     fun soon() { Reader.main.removeCallbacks(again); Reader.main.postDelayed(again, 6000) }
 
     fun read(force: Boolean = false) {
+        if (!::app.isInitialized) return
         if (!force && snap != null && System.currentTimeMillis() - at < 90_000) { bin(); return }
         val mine = ++turn; bin()
         work.execute {

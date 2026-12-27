@@ -93,7 +93,7 @@ class MainActivity : Activity(), Pane.Host, Panes.Calls, Viewer.Calls {
     override fun onResume() {
         super.onResume()
         if (!::host.isInitialized) return
-        if (allowed != (panes != null)) build() else if (!asked) { panes?.panes?.forEach { it.wake() }; Phone.read() }
+        if (allowed != (panes != null)) build() else if (!asked && panes != null) { panes?.panes?.forEach { it.wake() }; Phone.read() }
         asked = false
     }
     override fun onPause() {

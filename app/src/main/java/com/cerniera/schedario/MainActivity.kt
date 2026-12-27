@@ -378,7 +378,7 @@ class MainActivity : Activity(), Pane.Host, Panes.Calls, Viewer.Calls {
                 s.body.part("Sort", Segmented(this, bys.map { short.getValue(it) }, bys.indexOf(l.by).coerceAtLeast(0)) { keep(p.look.copy(by = bys[it], up = Look.natural(bys[it]))); draw() })
                 val ends = when (l.by) { By.NAME, By.TYPE -> "A to Z" to "Z to A"; By.SIZE -> "Smallest first" to "Largest first"; else -> "Oldest first" to "Newest first" }
                 s.body.part("Order", Segmented(this, listOf(ends.first, ends.second), if (l.up) 0 else 1) { keep(p.look.copy(up = it == 0)) })
-                s.body.part("Size", Segmented(this, listOf("Small", "Medium", "Large"), l.step) { keep(p.look.copy(step = it)) })
+                s.body.part("Item size", Segmented(this, listOf("Small", "Medium", "Large"), l.step) { keep(p.look.copy(step = it)) })
                 s.body.addView(Card(this).apply {
                     row(Row(this@MainActivity, "New folder", "In ${Reader.title(path)}") { s.dismiss(); ask("New folder", "", "Make") { n -> done(hands.make(File(path), n)) } })
                     if (p.items.isNotEmpty()) row(Row(this@MainActivity, "Choose everything", Words.count(p.items.size, "thing")) { s.dismiss(); chosenIn = p; chosen = p.items.map { it.path }.toSet(); showChosen() })

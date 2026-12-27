@@ -187,6 +187,8 @@ if not A16 and TWO:
     # ---- From a folder to a line on the other side, and into the bin's own line -------------------------------------------
     s = go("--es", "left", "home", "--es", "right", "Download", "--ei", "now", "1"); s = until(lambda s: s["panes"][1]["cells"] and s["panes"][0]["cells"]); n = "Boiler manual.pdf"
     for to, there_now in (("Trips", "Trips/" + n), ("Bin", None)):
+        # Waited over, a line opens; this emulator is slow enough to do that, so each starts from the lines again
+        s = go("--es", "left", "home", "--es", "right", "Download", "--ei", "now", "1")
         s = until(lambda s: n in [c["name"] for c in s["panes"][1]["cells"]] and to in [c["name"] for c in s["panes"][0]["cells"]]); a = cell(s, n, 1); b = cell(s, to, 0); finger("DOWN", *a); time.sleep(.9)
         for k in range(1, 11): finger("MOVE", a[0] + (b[0] - a[0]) * k / 10, a[1] + (b[1] - a[1]) * k / 10)
         time.sleep(.35); shot(f"10b-carrying-to-{to.lower()}"); finger("UP", *b); s = until(lambda s: ("moved" if there_now else "in the bin") in s["said"]); say(not there(f"Download/{n}") and (there_now is None or there(there_now)), f"Let go on {to}'s line: {s['said']}"); act("Undo"); until(lambda s: "back" in s["said"].lower()); say(there(f"Download/{n}"), f"And back from {to}")

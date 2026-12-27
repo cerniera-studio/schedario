@@ -101,7 +101,7 @@ class Pane(ctx: Context, val side: Int, private val host: Host) : FrameLayout(ct
     }
     val grid: GridView = Grid(ctx).apply {
         id = if (side == 0) R.id.pane_left else R.id.pane_right
-        clipToPadding = false; isVerticalScrollBarEnabled = false; overScrollMode = View.OVER_SCROLL_NEVER; selector = android.graphics.drawable.ColorDrawable(0); stretchMode = GridView.STRETCH_COLUMN_WIDTH; isVerticalFadingEdgeEnabled = false
+        clipToPadding = false; clipChildren = false; isVerticalScrollBarEnabled = false; overScrollMode = View.OVER_SCROLL_NEVER; selector = android.graphics.drawable.ColorDrawable(0); stretchMode = GridView.STRETCH_COLUMN_WIDTH; isVerticalFadingEdgeEnabled = false
         setOnItemClickListener { _, _, n, _ -> if (path == TWINS) twins.getOrNull(n)?.let { host.swapped(it.second) } else items.getOrNull(n)?.let { host.opened(this@Pane, it) } }
         // From TalkBack or a keyboard there is no finger to carry with, so a long press chooses
         setOnItemLongClickListener { _, _, n, _ -> if (!finger && path != TWINS) items.getOrNull(n)?.let { host.choose(this@Pane, it) }; true }
@@ -258,7 +258,7 @@ class Pane(ctx: Context, val side: Int, private val host: Host) : FrameLayout(ct
         foot.at(if (aside) column - ctx(20) else inW - ctx(24), ctx(56)); pair.show(one)
         val bw = if (aside) column - ctx(2) else minOf(inW - ctx(18), ctx(560)); bar.measure(MeasureSpec.makeMeasureSpec(bw, MeasureSpec.EXACTLY), MeasureSpec.UNSPECIFIED); footH = if (bar.visibility == VISIBLE) bar.measuredHeight else ctx(56)
         lines.at(w, h); over.at(w, h)
-        lines.room(RectF((edge.left + column).toFloat(), homeTop.toFloat(), (w - edge.right).toFloat(), (h - edge.bottom - if (aside) ctx(8) else ctx(76)).toFloat()), !aside)
+        lines.room(RectF((edge.left + column).toFloat(), homeTop.toFloat(), (w - edge.right).toFloat(), (h - edge.bottom - if (aside) ctx(8) else if (bar.visibility == VISIBLE) maxOf(ctx(76), footH + ctx(22)) else ctx(76)).toFloat()), !aside)
         val ft = if (seek != null) findTop else foldTop; fold.at(inW - column, h - ft)
         // Settled here, before the list is measured: done while laying out, Android drops the next request
         val low = maxOf(ime + ctx(12), edge.bottom + if (aside) ctx(52) else if (bar.visibility == VISIBLE) bar.measuredHeight + ctx(24) else ctx(134)); val side = ctx(22)

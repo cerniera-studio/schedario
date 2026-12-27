@@ -108,6 +108,8 @@ class Catena(ctx: Context, private val side: Int, private val calls: Calls) : Vi
             if (still) { r.y = r.ty; r.sag = r.wants }
             r
         }
+        // Whatever is chosen stays in sight when the bar comes up
+        rows.lastOrNull { it.path in chosen && !it.pinned }?.let { r -> val under = r.ty + r.h - (box.bottom - foot); if (under > scroll) scroll = under.coerceIn(0f, over) }
         while (childCount > rows.size) removeViewAt(childCount - 1)
         while (childCount < rows.size) addView(Key(context))
         rows.forEachIndexed { k, r -> (getChildAt(k) as Key).row = r }

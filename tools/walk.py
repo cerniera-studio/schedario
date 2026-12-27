@@ -99,12 +99,18 @@ sh("mkdir -p '/sdcard/Trips/Islands' '/sdcard/Trips/Mountains'; dd if=/dev/zero 
 if ONE: renamed(COVER, "cover")
 
 # ---- Back closes what is open and climbs, before it leaves (Android 16 never calls onBackPressed) ----
+# This emulator's taskbar rebuilds itself several times a second on the main screen and swallows taps, so its
+# home app is switched off. It has none to fall back to, so leaving is checked on the cover, and on Android 16
+def bare():
+    if not A16: sh("pm", "disable-user", "--user", "0", "com.google.android.apps.nexuslauncher"); time.sleep(3)
+if not ONE: bare()
 for n, sc in (("cover", COVER), ("main", MAIN)) if ONE else ():
     shape(*sc, 0); go("--es", "right", "Pictures/Coast", "--ei", "now", "1")
     s = until(lambda s: s["panes"][1]["cells"]); alive(); tap(cell(s, (s["panes"][1]["items"] + ["", ""])[1], 1)); s = until(lambda s: s["viewer"]); v = s["viewer"]; shot(f"viewer-{n}"); back(); s = until(lambda s: not s["viewer"]); say(bool(v) and not s["viewer"] and up(), f"Back closes the viewer, {n}")
     words(GEAR); s = until(lambda s: s["sheet"]); o = s["sheet"]; shot(f"settings-{n}"); back(); s = until(lambda s: not s["sheet"]); say(o and not s["sheet"] and up(), f"Back closes Settings, {n}")
     back(); s = state(); say(s["panes"][1]["path"] == "/Pictures" and up(), f"Back climbs a folder, {n}: {s['panes'][1]['path']}")
     back(); s = state(); say(s["panes"][1]["path"] == "" and up(), f"Back reaches Phone, {n}"); back(); time.sleep(1); say(not up(), f"Back from Phone leaves, {n}")
+if ONE: bare()
 
 if A16:
     renamed(MAIN, "main"); shape(*MAIN, 1); s = go("--es", "left", "home", "--es", "right", "Download"); shot("main-turned"); say(s["mode"] == "STACK", f"Main turned: a pane above and one below the crease ({s['mode']}, rotation {s['rotation']})")
@@ -189,7 +195,7 @@ if not A16 and TWO:
     s = state(); hold(cell(s, "Packing list.txt", 1)); s = until(lambda s: s["chosen"]); tap(cell(s, "Route.gpx", 1)); s = until(lambda s: s["chosen"] == 2); shot("11-main-chosen"); say(s["chosen"] == 2, f"Held then tapped: {s['chosen']} chosen")
     words("Move to the bin"); s = until(lambda s: "bin" in s["said"]); say(not there("Download/Route.gpx") and not there("Download/Packing list.txt"), f"Binned: {s['said']}")
     act("Undo"); until(lambda s: "back" in s["said"].lower()); say(there("Download/Route.gpx") and there("Download/Packing list.txt"), "Undo brings both out of the bin")
-    shape(*COVER, 1); s = go("--es", "right", "Download", "--ei", "now", "1"); s = until(lambda s: s["panes"][1]["cells"]); hold(cell(s, "Route.gpx", 1)); until(lambda s: s["chosen"]); words("Details"); words("Rename"); time.sleep(2); shot("12-cover-turned-rename"); shape(*MAIN, 0)
+    shape(*COVER, 1); s = go("--es", "right", "Download", "--ei", "now", "1"); s = until(lambda s: s["panes"][1]["cells"]); hold(cell(s, "Packing list.txt", 1)); until(lambda s: s["chosen"]); shot("12-cover-turned-chosen"); words("Details"); words("Rename"); time.sleep(2); shot("12-cover-turned-rename"); shape(*MAIN, 0)
 
     # ---- The phone's own folders stay put -------------------------------------------------------------------------------------
     s = go("--es", "left", "Trips", "--es", "right", "home", "--ei", "now", "1"); s = until(lambda s: s["panes"][1]["cells"]); hold(cell(s, "DCIM", 1)); s = until(lambda s: s["chosen"]); shot("12-main-own-folder"); words("Move to the bin"); s = until(lambda s: "own" in s["said"]); say(there("DCIM/Camera") and "own" in s["said"], f"DCIM can't be binned: {s['said']}")

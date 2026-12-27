@@ -296,9 +296,10 @@ class MainActivity : Activity(), Pane.Host, Panes.Calls, Viewer.Calls {
             addView(MarkView(context, Mark.CLOSE, "Let go of what's chosen") { clear() }, LinearLayout.LayoutParams(px(50), px(50)))
         })
         fun act(m: Mark, w: String, says: String, red: Boolean = false, on: Boolean = true, flat: Boolean = false, f: () -> Unit) = LinearLayout(context).apply {
-            val ink = if (red) Kit.ROSSO else Kit.INK; orientation = if (flat) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL; gravity = Gravity.CENTER; isClickable = true; isFocusable = true; contentDescription = says; isEnabled = on; alpha = if (on) 1f else .3f
+            val ink = if (red) Kit.ROSSO else Kit.INK; orientation = if (flat) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL; gravity = Gravity.CENTER; isClickable = true; isFocusable = true; contentDescription = says; alpha = if (on) 1f else .3f
             foreground = android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(Kit.HAIRLINE), null, rounded(-1, px(16).toFloat()))
-            setOnClickListener { performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK); f() }
+            // One that can't be done says why, rather than only looking faint
+            setOnClickListener { performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK); if (on) f() else stays(l)?.let { say(it) } }
             addView(object : View(context) { val z = Paint(); val h = android.graphics.Path(); override fun onDraw(c: Canvas) = MarkView.draw(c, m, width / 2f, height / 2f, 23f * resources.displayMetrics.density, ink, z, h) }, LinearLayout.LayoutParams(px(27), px(26)))
             addView(text(w, 13f, ink, 500).apply { isSingleLine = true; if (flat) setPadding(px(8), 0, 0, 0) }, LinearLayout.LayoutParams(-2, -2))
         }
@@ -475,7 +476,7 @@ class MainActivity : Activity(), Pane.Host, Panes.Calls, Viewer.Calls {
         val l = picked(); if (l.isEmpty()) return; val one = l.singleOrNull(); val s = Phone.snap; val inside = l.flatMap { i -> if (i.dir) s?.under(i.path).orEmpty().map { it.item() } else listOf(i) }; val total = l.sumOf { it.size }
         val r = ArrayList<Pair<String, String>>()
         if (one != null) {
-            r += "Kind" to Words.kind(one) + Kind.ending(one.name).let { if (one.dir || it.isEmpty()) "" else " (${it.uppercase()})" }
+            r += "Kind" to Words.kind(one) + Kind.ending(one.name).let { if (one.dir || it.isEmpty() || one.kind == Kind.PDF) "" else " (${it.uppercase()})" }
             r += "Size" to if (one.size == 0L && one.dir) (if (Phone.read) "Empty" else "Still being weighed") else "${Words.size(one.size)}, ${Phone.share(one.size)} of the phone"
             r += "Changed" to Words.moment(one.fresh); if (one.taken > 0) r += "Taken" to Words.moment(one.taken)
             if (one.from != null) r += "Came from" to place(File(one.from).parent ?: "") else r += "Kept in" to place(File(one.path).parent ?: "")

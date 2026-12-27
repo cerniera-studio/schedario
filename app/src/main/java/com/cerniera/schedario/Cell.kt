@@ -97,13 +97,22 @@ class Cell(ctx: Context) : View(ctx) {
         if (chosen) { p.reset(); p.isAntiAlias = true; p.color = 0x730E1311; c.drawRoundRect(r, 5 * d, 5 * d, p); p.style = Paint.Style.STROKE; p.strokeWidth = 2.5f * d; p.color = Kit.Fixed.CHAMPAGNE; r.inset(1.2f * d, 1.2f * d); c.drawRoundRect(r, 5 * d, 5 * d, p); tick(c, w - 16 * d, 16 * d) }
         if (named) {
             // Under every tile, however many across: a document is known by its name, not its picture
-            if (labelOf != i.name) { labelOf = i.name; val t = context.ink(context.sp(letters(w / d)), Kit.INK); label = StaticLayout.Builder.obtain(broken(i.name), 0, broken(i.name).length, t, w.toInt()).setMaxLines(LINES).setEllipsize(TextUtils.TruncateAt.END).setBreakStrategy(Layout.BREAK_STRATEGY_SIMPLE).setHyphenationFrequency(Layout.HYPHENATION_FREQUENCY_NONE).setIncludePad(false).build() }
+            if (labelOf != i.name) { labelOf = i.name; val t = context.ink(context.sp(letters(w / d)), Kit.INK); label = whole(i.name, t, w.toInt()) }
             c.save(); c.translate(0f, w + 5 * d); label?.draw(c); c.restore()
         } else if (!seen && !chosen) {
             // Among pictures, the odd one that isn't says what it is
             val t = context.ink(context.sp(if (w > 100 * d) 13f else 11.5f), Kit.Fixed.IVORY, 500); p.reset(); p.shader = LinearGradient(0f, w - 34 * d, 0f, w, 0, 0xD90E1311.toInt(), Shader.TileMode.CLAMP); c.drawRect(0f, w - 34 * d, w, w, p); p.shader = null
             c.drawText(TextUtils.ellipsize(i.name, t, w - 12 * d, TextUtils.TruncateAt.MIDDLE).toString(), 6 * d, w - 7 * d, t)
         }
+    }
+
+    private fun lay(n: String, t: android.text.TextPaint, w: Int): StaticLayout { val b = broken(n); return StaticLayout.Builder.obtain(b, 0, b.length, t, w).setBreakStrategy(Layout.BREAK_STRATEGY_SIMPLE).setHyphenationFrequency(Layout.HYPHENATION_FREQUENCY_NONE).setIncludePad(false).build() }
+    /** All of the name if it fits; else its middle goes, because the end is what tells two alike apart. */
+    private fun whole(n: String, t: android.text.TextPaint, w: Int): StaticLayout {
+        val all = lay(n, t, w); if (all.lineCount <= LINES) return all
+        var a = 6; var b = n.length - 1; var best = all
+        while (a <= b) { val m = (a + b) / 2; val end = m * 11 / 20; val l = lay(n.take(m - end) + "…" + n.takeLast(end), t, w); if (l.lineCount <= LINES) { best = l; a = m + 1 } else b = m - 1 }
+        return best
     }
 
     /** What stays on the left, its copy on the right, joined by the same line. */

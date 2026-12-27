@@ -182,7 +182,7 @@ class Pane(ctx: Context, val side: Int, private val host: Host) : FrameLayout(ct
         init { isClickable = true; isFocusable = true; contentDescription = "How it works, finish and light"; setOnClickListener { performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK); host.settings(this@Pane) } }
         override fun getAccessibilityClassName(): CharSequence = "android.widget.Button"
         override fun onDraw(c: Canvas) {
-            val x = width / 2f; val y = height / 2f; val f = host.front; p.shader = android.graphics.LinearGradient(x - 10 * d, y - 12 * d, x + 8 * d, y + 12 * d, if (f == Front.SMOKED) 0xFF6B726E.toInt() else if (f == Front.VETRO) -1 else f.body[0], if (f == Front.VETRO) 0xFFA9BBB0.toInt() else f.body[1], android.graphics.Shader.TileMode.CLAMP); p.style = Paint.Style.FILL; c.drawCircle(x, y, 11.5f * d, p); p.shader = null
+            val x = width / 2f; val y = height / 2f; val f = host.front; p.color = -1; p.shader = android.graphics.LinearGradient(x - 10 * d, y - 12 * d, x + 8 * d, y + 12 * d, if (f == Front.SMOKED) 0xFF6B726E.toInt() else if (f == Front.VETRO) -1 else f.body[0], if (f == Front.VETRO) 0xFFA9BBB0.toInt() else f.body[1], android.graphics.Shader.TileMode.CLAMP); p.style = Paint.Style.FILL; c.drawCircle(x, y, 11.5f * d, p); p.shader = null
             p.style = Paint.Style.STROKE; p.strokeWidth = d; p.color = Kit.CHAMPAGNE; c.drawCircle(x, y, 12 * d, p); p.color = Kit.HAIRLINE; c.drawCircle(x, y, 17 * d, p)
         }
     }
@@ -199,7 +199,7 @@ class Pane(ctx: Context, val side: Int, private val host: Host) : FrameLayout(ct
 
     /** On the cover, the two panels by name, and which one this is. */
     inner class Duo(c: Context) : FrameLayout(c) {
-        val names = List(2) { i -> c.text("", 15.5f, Kit.INK, 500).apply { gravity = Gravity.CENTER; isSingleLine = true; ellipsize = android.text.TextUtils.TruncateAt.END; setPadding(c.px(5), 0, c.px(5), 0); isClickable = true; isFocusable = true; setOnClickListener { performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK); host.to(i) } } }
+        val names = List(2) { i -> c.text("", 15.5f, Kit.INK, 500).apply { gravity = Gravity.CENTER; isSingleLine = true; ellipsize = android.text.TextUtils.TruncateAt.END; setPadding(c.px(2), 0, c.px(2), 0); isClickable = true; isFocusable = true; setOnClickListener { performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK); host.to(i) } } }
         private val row = LinearLayout(c).apply { names.forEach { addView(it, LinearLayout.LayoutParams(0, -1, 1f)) } }
         private val p = Paint(Paint.ANTI_ALIAS_FLAG); private var q = 0f; var ink = Kit.INK; var mark = Kit.CHAMPAGNE
         init { setWillNotDraw(false); addView(row, LayoutParams(-1, -1)) }
@@ -247,7 +247,7 @@ class Pane(ctx: Context, val side: Int, private val host: Host) : FrameLayout(ct
     override fun onMeasure(ws: Int, hs: Int) {
         val w = MeasureSpec.getSize(ws); val h = MeasureSpec.getSize(hs); setMeasuredDimension(w, h); if (w == 0 || h == 0) return
         val inH = h - edge.top - edge.bottom; val inW = w - edge.left - edge.right
-        aside = inH < 480 * d && inW >= 560 * d; tight = inH < 480 * d && !aside; column = if (aside) minOf(ctx(312), (inW * .36f).toInt()) else 0
+        aside = inH < 480 * d && inW >= 560 * d; tight = inH < 480 * d && !aside; column = if (aside) minOf(ctx(336), (inW * .38f).toInt()) else 0
         fun View.at(a: Int, b: Int, exact: Boolean = true) = measure(MeasureSpec.makeMeasureSpec(maxOf(0, a), MeasureSpec.EXACTLY), if (exact) MeasureSpec.makeMeasureSpec(maxOf(0, b), MeasureSpec.EXACTLY) else MeasureSpec.UNSPECIFIED)
         big.textSize = if (tight) 38f else 56f; title.textSize = if (tight) 28f else 38f; sense.visibility = if (tight) GONE else VISIBLE
         val hw = (if (aside) column - ctx(18) else inW - ctx(22 + 18)); val gearRoom = if (gear.visibility == VISIBLE) ctx(50) else 0

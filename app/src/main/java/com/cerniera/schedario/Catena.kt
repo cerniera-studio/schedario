@@ -46,6 +46,8 @@ class Catena(ctx: Context, private val side: Int, private val calls: Calls) : Vi
         var y = 0f; var sag = 0f; var sagV = 0f; var a = 0f; var v = 0f; var b = .5f
         var held = false; var ha = 0f; var hb = .5f; var open = 0f; var want = 0f; var push = 0f; var weight = 0f
         var files: List<Item> = emptyList(); val pics = HashMap<String, Bitmap>(); var haze: Bitmap? = null; var hazeOf = -1
+        /** Kept in view at the foot while the rest scroll: the bin, when not everything fits. */
+        var pinned = false
         val path get() = item.path
         /** Struck, as a string is: it rings and settles, a light one quicker and longer. */
         fun ring(speed: Float, at: Float = .5f) { v = speed; b = at }
@@ -66,7 +68,7 @@ class Catena(ctx: Context, private val side: Int, private val calls: Calls) : Vi
     var away: String? = null
     /** How much of the page shows, as the open folder covers it. */
     var dim = 1f
-    private var box = RectF(); private var over = 0f; private var scroll = 0f; private val fling = OverScroller(ctx)
+    private var box = RectF(); private var over = 0f; private var foot = 0f; private var scroll = 0f; private val fling = OverScroller(ctx)
     private var meets = false; private var clip = 0f
     private var name = ctx.ink(ctx.sp(18.5f), Kit.INK); private var small = ctx.ink(ctx.sp(15f), Kit.CHAMPAGNE)
     val shown get() = colsNow()
@@ -88,13 +90,19 @@ class Catena(ctx: Context, private val side: Int, private val calls: Calls) : Vi
         val all = items.map { it to false } + listOfNotNull(bin?.let { it to true }); val n = colsNow(); val cw = box.width() / n; val tight = cw < 190 * d
         val low = maxOf(48 * d, context.sp(18.5f) + context.sp(if (tight) 34f else 16f)); val heavy = items.maxOfOrNull { it.size } ?: 0L
         val w = all.map { (i, _) -> Hang.weight(i.size, heavy) }
-        val (at, high) = Hang.place(w, n, box.height(), low, 190 * d, 58 * d); over = maxOf(0f, high - box.height()); scroll = scroll.coerceIn(0f, over)
+        var (at, high) = Hang.place(w, n, box.height(), low, 190 * d, 58 * d); over = maxOf(0f, high - box.height()); foot = 0f
+        if (over > 0f && bin != null) {
+            // The bin is never out of sight: it keeps a line of its own across the foot, and the rest scroll above it
+            foot = low + 4 * d; val rest = Hang.place(w.dropLast(1), n, box.height() - foot, low, 190 * d, 58 * d); over = maxOf(0f, rest.second - box.height() + foot); at = rest.first + Hang.Spot(0, box.height() - foot, foot, minOf(9 * d, w.last() * 58 * d))
+        }
+        scroll = scroll.coerceIn(0f, over)
         val old = rows.associateBy { it.path }; val m = 22 * d; val mast = if (side == 1) 0 else n - 1; val still = !android.animation.ValueAnimator.areAnimatorsEnabled()
         rows = all.mapIndexed { k, (i, isBin) ->
             val q = at[k]; val was = old[i.path]; val r = if (was != null && was.item == i) was else Row(i, isBin).also { r -> was?.let { o -> r.y = o.y; r.sag = o.sag; r.sagV = o.sagV; r.a = o.a; r.v = o.v; r.b = o.b; r.files = o.files; r.pics.putAll(o.pics) } }
             val left = box.left + q.col * cw; val end = meets && q.col == mast; val far = was == null || abs(r.tx - (left + m)) > 2 && was === r
             r.lift = if (!end) 0 else if (side == 1) 1 else -1
-            r.s.x0 = left + if (r.lift == 1) 0f else m; r.s.x1 = left + cw - if (r.lift == -1) 0f else m; r.tx = left + m; r.rx = left + cw - m
+            r.pinned = isBin && foot > 0f; val wide = if (r.pinned) box.width() else cw; if (r.pinned && meets) r.lift = if (side == 1) 1 else -1
+            r.s.x0 = left + if (r.lift == 1) 0f else m; r.s.x1 = left + wide - if (r.lift == -1) 0f else m; r.tx = left + m; r.rx = left + wide - m
             r.ty = box.top + q.y; r.h = q.h; r.wants = q.sag; r.weight = w[k]
             if (was == null) r.y = r.ty else if (far) r.y = r.ty
             if (still) { r.y = r.ty; r.sag = r.wants }
@@ -115,7 +123,7 @@ class Catena(ctx: Context, private val side: Int, private val calls: Calls) : Vi
 
     override fun onMeasure(w: Int, h: Int) { setMeasuredDimension(MeasureSpec.getSize(w), MeasureSpec.getSize(h)) }
     override fun onLayout(c: Boolean, l: Int, t: Int, r: Int, b: Int) = place()
-    private fun place() { rows.forEachIndexed { k, r -> val v = getChildAt(k) ?: return; val y = (r.ty - scroll).toInt(); val w = (r.rx - r.tx + 20 * d).toInt(); v.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(r.h.toInt(), MeasureSpec.EXACTLY)); v.layout((r.tx - 10 * d).toInt(), y, (r.tx - 10 * d).toInt() + w, y + r.h.toInt()) } }
+    private fun place() { rows.forEachIndexed { k, r -> val v = getChildAt(k) ?: return; val y = (r.ty - off(r)).toInt(); val w = (r.rx - r.tx + 20 * d).toInt(); v.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(r.h.toInt(), MeasureSpec.EXACTLY)); v.layout((r.tx - 10 * d).toInt(), y, (r.tx - 10 * d).toInt() + w, y + r.h.toInt()) } }
     private fun tell() = rows.forEachIndexed { k, r -> getChildAt(k)?.contentDescription = r.item.name + (if (r.bin) "" else ", folder") + (if (r.item.size > 0) ", ${Words.size(r.item.size)}" else if (r.bin) ", empty" else "") + if (r.path in chosen) ", chosen" else "" }
 
     private inner class Key(c: Context) : View(c) {
@@ -145,8 +153,11 @@ class Catena(ctx: Context, private val side: Int, private val calls: Calls) : Vi
         return live
     }
 
+    private fun off(r: Row) = if (r.pinned) 0f else scroll
+    /** Too narrow for a name and a size side by side: the size goes above. */
+    private fun narrow(r: Row) = r.rx - r.tx < 146 * d
     fun hang(r: Row, s: Strand = r.s): Strand {
-        val y = r.y - scroll + context.sp(18.5f) + 15 * d + r.push; val k = 6 * d
+        val y = r.y - off(r) + context.sp(18.5f) + 15 * d + (if (narrow(r)) context.sp(16f) else 0f) + if (r.pinned) 0f else r.push; val k = 6 * d
         s.x0 = r.s.x0; s.x1 = r.s.x1; s.y0 = y + if (r.lift == -1) k else if (r.lift == 0) k / 2 else 0f; s.y1 = y + if (r.lift == 1) k else if (r.lift == 0) k / 2 else 0f
         s.sag = maxOf(0f, r.sag + r.open * 22 * d); s.aside = r.a; s.at = r.b; return s
     }
@@ -156,10 +167,10 @@ class Catena(ctx: Context, private val side: Int, private val calls: Calls) : Vi
     override fun onDraw(c: Canvas) {
         if (dim <= .01f) return
         // More lines than fit fade out above the foot, so no name ever runs under its buttons
-        val more = over - scroll > d; val end = if (over > 0f) box.bottom + 4 * d else height.toFloat()
+        val more = over - scroll > d; val end = if (over > 0f) box.bottom - foot + 4 * d else height.toFloat()
         c.save(); c.clipRect(0f, box.top - 3 * d, width.toFloat(), end)
         for (r in rows) {
-            if (r.path == away) continue
+            if (r.path == away) continue; if (r.pinned) { c.restore(); if (more) fade(c, end); c.save() }
             val s = hang(r); if (s.y0 - 40 * d > height || s.y0 + s.sag + 20 * d < box.top) continue
             val faint = dim * if (r.item.hidden) .5f else 1f; val layer = if (faint < 1f) c.saveLayerAlpha(0f, s.y0 - 50 * d, width.toFloat(), s.y0 + s.sag + 90 * d, (faint * 255).toInt()) else 0
             val picked = r.path in chosen; val n = hits?.get(r.path)
@@ -169,13 +180,15 @@ class Catena(ctx: Context, private val side: Int, private val calls: Calls) : Vi
             p.reset(); p.isAntiAlias = true; p.color = Kit.CHAMPAGNE; if (r.lift != 1) c.drawCircle(s.x0, s.y0, 2.4f * d, p); if (r.lift != -1) c.drawCircle(s.x1, s.y1, 2.4f * d, p)
             words(c, r, s, picked, n); if (layer != 0) c.restoreToCount(layer)
         }
-        if (more) { p.reset(); p.shader = android.graphics.LinearGradient(0f, end - 34 * d, 0f, end, withAlpha(Kit.GROUND, 0f), Kit.GROUND, android.graphics.Shader.TileMode.CLAMP); c.drawRect(box.left - 0f, end - 34 * d, box.right, end, p); p.shader = null }
+        if (more && foot == 0f) fade(c, end)
         c.restore()
     }
 
+    private fun fade(c: Canvas, end: Float) { p.reset(); p.shader = android.graphics.LinearGradient(0f, end - 34 * d, 0f, end, withAlpha(Kit.GROUND, 0f), Kit.GROUND, android.graphics.Shader.TileMode.CLAMP); c.drawRect(box.left, end - 34 * d, box.right, end, p); p.shader = null }
+
     private fun words(c: Canvas, r: Row, s: Strand, picked: Boolean, n: Int?) {
         val near = r.open > .15f || picked; val a = if (near) 1f else .22f + .78f * quiet
-        val base = minOf(s.y0, s.y1) - 11 * d; val tight = r.rx - r.tx < 146 * d
+        val base = minOf(s.y0, s.y1) - 11 * d; val tight = narrow(r)
         val said = if (n != null) (if (n == 1) "1 match" else "$n matches") else if (r.item.size > 0) Words.size(r.item.size) else if (r.bin) "Empty" else if (r.item.newest < 0) "" else if (r.item.count < 0) "Closed" else "Empty"
         small.color = withAlpha(if (r.bin && r.item.size > 0) Kit.ROSSO else Kit.CHAMPAGNE, a); name.color = withAlpha(if (near) Kit.CHAMPAGNE else Kit.INK, a)
         val sw = small.measureText(said); val left = if (picked) { MarkView.draw(c, Mark.TICK, r.tx + 8 * d, base - 6 * d, 19 * d, Kit.CHAMPAGNE, p, android.graphics.Path()); r.tx + 21 * d } else r.tx
@@ -203,7 +216,7 @@ class Catena(ctx: Context, private val side: Int, private val calls: Calls) : Vi
     private val slop = ViewConfiguration.get(ctx).scaledTouchSlop
     private val hold = Runnable { touched?.let { r -> if (on == 0 && !r.bin) { r.held = false; on = DONE; calls.held(r, x0, y0) } } }
 
-    fun rowAt(x: Float, y: Float) = rows.firstOrNull { val t = it.ty - scroll; y >= t && y < t + it.h && x >= it.tx - 22 * d && x < it.rx + 22 * d && y >= box.top }
+    fun rowAt(x: Float, y: Float) = rows.sortedBy { !it.pinned }.firstOrNull { val t = it.ty - off(it); y >= t && y < t + it.h && x >= it.tx - 22 * d && x < it.rx + 22 * d && y >= box.top }
     private fun u(r: Row, x: Float) = ((x - r.s.x0) / (r.s.x1 - r.s.x0)).coerceIn(.05f, .95f)
     fun letGo() { removeCallbacks(hold); rows.forEach { it.held = false }; touched = null; calls.need() }
 
@@ -249,9 +262,9 @@ class Catena(ctx: Context, private val side: Int, private val calls: Calls) : Vi
     /** Something is carried over the page: the lines near it open a little, the one under it most. Null when none can take it. */
     fun aim(x: Float, y: Float, not: Set<String>): Row? {
         var hit: Row? = null
-        for (r in rows) {
+        for (r in rows.sortedBy { !it.pinned }) {
             if (r.path in not) { r.want = 0f; continue }
-            val t = r.ty - scroll; val dx = maxOf(r.tx - 22 * d - x, 0f, x - r.rx - 22 * d); val dy = maxOf(t - y, 0f, y - t - r.h); val far = hypot(dx, dy)
+            val t = r.ty - off(r); val dx = maxOf(r.tx - 22 * d - x, 0f, x - r.rx - 22 * d); val dy = maxOf(t - y, 0f, y - t - r.h); val far = hypot(dx, dy)
             if (far == 0f && hit == null) { hit = r; r.want = 1f; r.b = u(r, x) } else r.want = .4f * (1 - far / (90 * d)).coerceIn(0f, 1f)
         }
         calls.need(); return hit

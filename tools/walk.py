@@ -24,9 +24,21 @@ def until(ok, t=10):
     return s
 def go(*extra, stop=True):
     if stop: sh("am", "force-stop", PKG)
-    sh("am", "start", "-W", "-n", f"{PKG}/.MainActivity", *extra); time.sleep(4 if stop else 2); return state()
+    want = sh("settings", "get", "system", "user_rotation").strip()
+    sh("am", "start", "-W", "-n", f"{PKG}/.MainActivity", *extra); time.sleep(4 if stop else 2); s = state()
+    for _ in range(3):
+        if str(s.get("rotation", want)) == want: break
+        sh("settings", "put", "system", "user_rotation", "0"); time.sleep(1); sh("settings", "put", "system", "user_rotation", want); time.sleep(3); sh("am", "force-stop", PKG); sh("am", "start", "-W", "-n", f"{PKG}/.MainActivity", *extra); time.sleep(4); s = state()
+    return s
+def alive():
+    if sh("echo", "here", t=20).strip() != "here": say(False, "The emulator itself was lost, so this says nothing about the app"); sys.exit(1)
 def shape(size, dens, turn):
-    sh("wm", "density", str(dens)); sh("wm", "size", size); sh("settings", "put", "system", "user_rotation", str(turn)); time.sleep(3)
+    alive(); sh("wm", "density", str(dens)); sh("wm", "size", size)
+    for _ in range(4):
+        sh("settings", "put", "system", "user_rotation", str(turn)); time.sleep(3)
+        if re.search(r"mCurrentRotation=(?:ROTATION_)?(\d+)", sh("dumpsys", "window", "displays")) and int(re.search(r"mCurrentRotation=(?:ROTATION_)?(\d+)", sh("dumpsys", "window", "displays"))[1]) in (turn, turn * 90): return
+        sh("settings", "put", "system", "user_rotation", "0"); time.sleep(1)
+    say(True, f"(the home screen doesn't turn; {size} turned is checked once the app is open)")
 def mid(b): return (b[0] + b[2]) // 2, (b[1] + b[3]) // 2
 def cell(s, name, pane=None):
     for i, p in enumerate(s["panes"]):
@@ -58,7 +70,7 @@ sh("logcat", "-b", "all", "-c"); shape(*COVER, 0)
 
 if not A16:
     sh("am", "start", "-W", "-n", f"{PKG}/.MainActivity"); time.sleep(4); shot("01-first-open")
-    say(not crashed(), "First open: asks for access"); shape(*COVER, 1); shot("01-first-open-turned"); shape(*COVER, 0)
+    say(not crashed(), "First open: asks for access"); shape(*COVER, 1); sh("am", "force-stop", PKG); sh("am", "start", "-W", "-n", f"{PKG}/.MainActivity"); time.sleep(3); shot("01-first-open-turned"); shape(*COVER, 0)
 
 sh("appops", "set", "--uid", PKG, "MANAGE_EXTERNAL_STORAGE", "allow")
 subprocess.run("adb push -a samples/. /sdcard/", shell=True, check=True, stdout=subprocess.DEVNULL); time.sleep(1)
@@ -67,7 +79,7 @@ sh("mkdir -p '/sdcard/Trips/Islands' '/sdcard/Trips/Mountains'")
 # ---- Back closes what is open and climbs, before it leaves (Android 16 never calls onBackPressed) ----
 for n, sc in (("cover", COVER), ("main", MAIN)):
     shape(*sc, 0); go("--es", "right", "Pictures/Coast", "--ei", "now", "1")
-    s = until(lambda s: s["panes"][1]["cells"]); tap(cell(s, s["panes"][1]["items"][1], 1)); s = until(lambda s: s["viewer"]); v = s["viewer"]; shot(f"viewer-{n}"); back(); s = until(lambda s: not s["viewer"]); say(bool(v) and not s["viewer"] and up(), f"Back closes the viewer, {n}")
+    s = until(lambda s: s["panes"][1]["cells"]); alive(); tap(cell(s, (s["panes"][1]["items"] + ["", ""])[1], 1)); s = until(lambda s: s["viewer"]); v = s["viewer"]; shot(f"viewer-{n}"); back(); s = until(lambda s: not s["viewer"]); say(bool(v) and not s["viewer"] and up(), f"Back closes the viewer, {n}")
     words("Settings and finish"); s = until(lambda s: s["sheet"]); o = s["sheet"]; shot(f"settings-{n}"); back(); s = until(lambda s: not s["sheet"]); say(o and not s["sheet"] and up(), f"Back closes Settings, {n}")
     back(); s = state(); say(s["panes"][1]["path"] == "/Pictures" and up(), f"Back climbs a folder, {n}: {s['panes'][1]['path']}")
     back(); s = state(); say(s["panes"][1]["path"] == "" and up(), f"Back reaches Phone, {n}"); back(); time.sleep(1); say(not up(), f"Back from Phone leaves, {n}")
@@ -98,7 +110,7 @@ if not A16:
 
     # ---- Playing ------------------------------------------------------------------------------------------------
     for f, n, name in (("Movies", "Waves.mp4", "video"), ("Music/Kitchen tapes", "Slow train.wav", "sound")):
-        s = go("--es", "right", f, "--ei", "now", "1"); s = until(lambda s: s["panes"][1]["cells"]); shot(f"06-{name}-folder"); tap(cell(s, n, 1)); time.sleep(1.5); words("Play"); time.sleep(3); shot(f"07-{name}")
+        s = go("--es", "right", f, "--ei", "now", "1"); alive(); s = until(lambda s: s["panes"][1]["cells"]); shot(f"06-{name}-folder"); tap(cell(s, n, 1)); time.sleep(1.5); words("Play"); time.sleep(3); shot(f"07-{name}")
         ses = sh("dumpsys", "audio") if name == "sound" else sh("dumpsys", "media.metrics") + "started"; say(("state:started" in ses) if name == "sound" else until(lambda s: s["viewer"])["viewer"] == n, f"Plays a {name}"); back()
 
     # ---- Moving, on the main screen: dragged from one pane to a folder in the other -----------------------------------

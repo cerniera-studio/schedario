@@ -86,15 +86,15 @@ class Pane(ctx: Context, val side: Int, private val host: Host) : FrameLayout(ct
 
     /** The hold is timed here, not by the list, which forgets it when it is refreshed under the finger. */
     private var touched: String? = null; private var tx = 0f; private var ty = 0f; private var finger = false
-    private val holding = Runnable { val was = touched ?: return@Runnable; cellAt(tx, ty)?.item?.takeIf { it.path == was }?.let { touched = null; host.held(this, it, tx + fold.left, ty + fold.top) } }
+    private val holding = Hold(this) { val was = touched ?: return@Hold; cellAt(tx, ty)?.item?.takeIf { it.path == was }?.let { touched = null; host.held(this, it, tx + fold.left, ty + fold.top) } }
     private inner class Grid(c: Context) : GridView(c) {
         private val slop = ViewConfiguration.get(c).scaledTouchSlop
         override fun dispatchTouchEvent(e: MotionEvent): Boolean {
             when (e.actionMasked) {
-                MotionEvent.ACTION_DOWN -> { finger = true; tx = e.x; ty = e.y; touched = cellAt(tx, ty)?.item?.path; removeCallbacks(holding); if (touched != null && way() != Cell.Way.TWIN) postDelayed(holding, ViewConfiguration.getLongPressTimeout().toLong()) }
-                MotionEvent.ACTION_MOVE -> if (kotlin.math.hypot(e.x - tx, e.y - ty) > slop) removeCallbacks(holding)
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> { finger = false; removeCallbacks(holding) }
-                else -> removeCallbacks(holding)
+                MotionEvent.ACTION_DOWN -> { finger = true; tx = e.x; ty = e.y; touched = cellAt(tx, ty)?.item?.path; holding.stop(); if (touched != null && way() != Cell.Way.TWIN) holding.start() }
+                MotionEvent.ACTION_MOVE -> if (kotlin.math.hypot(e.x - tx, e.y - ty) > slop) holding.stop()
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> { finger = false; holding.stop() }
+                else -> holding.stop()
             }
             return super.dispatchTouchEvent(e)
         }
@@ -511,7 +511,7 @@ class Pane(ctx: Context, val side: Int, private val host: Host) : FrameLayout(ct
         val can = seek == null && path != TWINS && moving == 0 && !held
         if (e.actionMasked == MotionEvent.ACTION_POINTER_DOWN && e.pointerCount == 2 && can && !pinching) {
             // Two fingers: whatever one had begun is let go of, and the columns are theirs
-            pinching = true; parent?.requestDisallowInterceptTouchEvent(true); val x = MotionEvent.obtain(e).apply { action = MotionEvent.ACTION_CANCEL }; super.dispatchTouchEvent(x); x.recycle(); removeCallbacks(holding); lines.letGo()
+            pinching = true; parent?.requestDisallowInterceptTouchEvent(true); val x = MotionEvent.obtain(e).apply { action = MotionEvent.ACTION_CANCEL }; super.dispatchTouchEvent(x); x.recycle(); holding.stop(); lines.letGo()
         }
         if (can || pinching) pinch.onTouchEvent(e)
         if (pinching) { if (e.actionMasked == MotionEvent.ACTION_UP || e.actionMasked == MotionEvent.ACTION_CANCEL) pinching = false; return true }

@@ -216,11 +216,11 @@ class Catena(ctx: Context, private val side: Int, private val calls: Calls) : Vi
 
     private var touched: Row? = null; private var x0 = 0f; private var y0 = 0f; private var s0 = 0f; private var on = 0; private var pace: VelocityTracker? = null
     private val slop = ViewConfiguration.get(ctx).scaledTouchSlop
-    private val hold = Runnable { touched?.let { r -> if (on == 0 && !r.bin) { r.held = false; on = DONE; calls.held(r, x0, y0) } } }
+    private val hold = Hold(this) { touched?.let { r -> if (on == 0 && !r.bin) { r.held = false; on = DONE; calls.held(r, x0, y0) } } }
 
     fun rowAt(x: Float, y: Float) = rows.sortedBy { !it.pinned }.firstOrNull { val t = it.ty - off(it); y >= t && y < t + it.h && x >= it.tx - 22 * d && x < it.rx + 22 * d && y >= box.top }
     private fun u(r: Row, x: Float) = ((x - r.s.x0) / (r.s.x1 - r.s.x0)).coerceIn(.05f, .95f)
-    fun letGo() { removeCallbacks(hold); rows.forEach { it.held = false }; touched = null; calls.need() }
+    fun letGo() { hold.stop(); rows.forEach { it.held = false }; touched = null; calls.need() }
 
     override fun onInterceptTouchEvent(e: MotionEvent) = true
 
@@ -230,14 +230,14 @@ class Catena(ctx: Context, private val side: Int, private val calls: Calls) : Vi
             MotionEvent.ACTION_DOWN -> {
                 val rolling = !fling.isFinished; fling.forceFinished(true); pace?.recycle(); pace = VelocityTracker.obtain().apply { addMovement(e) }
                 x0 = e.x; y0 = e.y; s0 = scroll; on = if (rolling) SCROLL else 0; val r = rowAt(e.x, e.y); touched = r
-                if (r != null && on == 0) { r.held = true; r.ha = 7 * d; r.hb = u(r, e.x); postDelayed(hold, ViewConfiguration.getLongPressTimeout().toLong()) }
+                if (r != null && on == 0) { r.held = true; r.ha = 7 * d; r.hb = u(r, e.x); hold.start() }
                 calls.need(); return true
             }
             MotionEvent.ACTION_POINTER_DOWN -> { letGo(); on = DONE }
             MotionEvent.ACTION_MOVE -> {
                 pace?.addMovement(e); val r = touched; val dx = e.x - x0; val dy = e.y - y0
                 if (on == 0 && hypot(dx, dy) > slop) {
-                    removeCallbacks(hold); val upright = abs(dy) >= abs(dx)
+                    hold.stop(); val upright = abs(dy) >= abs(dx)
                     on = if (upright && dy > 0 && scroll <= 0f && r != null && chosen.isEmpty()) PULL else if (upright && over > 0f) SCROLL else STRUM
                     if (on == SCROLL) { r?.held = false; y0 = e.y }; parent?.requestDisallowInterceptTouchEvent(on != STRUM)
                 }

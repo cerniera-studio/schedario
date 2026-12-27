@@ -85,6 +85,12 @@ jobs:
   emulator-test:
     needs: build
     runs-on: ubuntu-latest
+    timeout-minutes: 60
+    # Two halves side by side: one phone would take most of an hour over it
+    strategy:
+      fail-fast: false
+      matrix:
+        half: [one, two]
     steps:
       - uses: actions/checkout@v4
 
@@ -109,16 +115,16 @@ jobs:
           target: google_apis
           emulator-options: -no-window -gpu swangle_indirect -noaudio -no-boot-anim
           disable-animations: true
-          script: python3 tools/walk.py
+          script: python3 tools/walk.py ${{ matrix.half }}
 
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: emulator
+          name: emulator-${{ matrix.half }}
           path: |
             shot-*.png
-            walk.txt
-            app-log.txt
+            walk*.txt
+            app-log*.txt
 
       - name: Attach screenshots to the release
         if: always()
@@ -128,8 +134,8 @@ jobs:
           target_commitish: ${{ github.sha }}
           files: |
             shot-*.png
-            walk.txt
-            app-log.txt
+            walk*.txt
+            app-log*.txt
 
   # Android 16 check (22 Dec 2026): installs this build on Android 16, the Fold's Android, and opens
   # it in the four shapes; any crash fails the run. The other emulator tests stay on Android 13, which
@@ -172,7 +178,7 @@ jobs:
             a16-*.png
             android16*.txt
             shot-*.png
-            walk.txt
+            walk*.txt
 
       - name: Attach its pictures to the release
         if: always()

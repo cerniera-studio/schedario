@@ -1,9 +1,9 @@
 """The emulator's walk, on made-up files (tools/samples.py). It uses the app as a hand would and checks what
 happened on the phone's disk, not only on screen. Any "::error::" or crash fails the run.
-  python3 tools/walk.py       the whole walk (Android 13)
+  python3 tools/walk.py       the whole walk (Android 13); "one" and "two" are its halves, run side by side
   python3 tools/walk.py a16   the short one, after .github/android16.sh (Android 16: opening, Back, viewer)"""
 import glob, json, re, subprocess, sys, time
-PKG = "com.cerniera.schedario"; HOME = "/storage/emulated/0"; A16 = "a16" in sys.argv; bad = 0; log = open("walk.txt", "w")
+PKG = "com.cerniera.schedario"; HOME = "/storage/emulated/0"; A16 = "a16" in sys.argv; ONE = "two" not in sys.argv; TWO = "one" not in sys.argv; bad = 0; log = open("walk-two.txt" if "two" in sys.argv else "walk.txt", "w")
 
 def sh(*a, t=90):
     try: return subprocess.run(["adb", "shell", *a], capture_output=True, text=True, timeout=t, stdin=subprocess.DEVNULL).stdout.replace("\r", "")
@@ -11,7 +11,7 @@ def sh(*a, t=90):
 def say(ok, words):
     global bad; bad += not ok
     if not ok:
-        shot(f"wrong-{bad}"); print(sh("run-as", PKG, "cat", "files/layout.json")[:1500], flush=True)
+        shot(f"wrong-{'' if ONE else 'two-'}{bad}"); print(sh("run-as", PKG, "cat", "files/layout.json")[:1500], flush=True)
     line = ("::notice::" if ok else "::error::") + words; print(line, flush=True); log.write(line + "\n"); log.flush()
 def shot(n):
     with open(f"shot-{'a16-' if A16 else ''}{n}.png", "wb") as f: subprocess.run(["adb", "exec-out", "screencap", "-p"], stdout=f, timeout=60)
@@ -29,7 +29,8 @@ def until(ok, t=10):
     return s
 def go(*extra, stop=True):
     extra = [f"'{e}'" if e == "" or " " in e or "/" in e else e for e in extra]
-    if stop: sh("am", "force-stop", PKG)
+    # A record left from before would pass for this one's
+    if stop: sh("am", "force-stop", PKG); sh("run-as", PKG, "rm", "-f", "files/layout.json")
     want = sh("settings", "get", "system", "user_rotation").strip()
     sh("am", "start", "-W", "-n", f"{PKG}/.MainActivity", "--ez", "walk", "true", *extra); time.sleep(4 if stop else 2); s = state()
     for _ in range(3):
@@ -85,7 +86,7 @@ sh("settings", "put", "system", "accelerometer_rotation", "0"); sh("settings", "
 subprocess.run(["adb", "install", "-r", glob.glob("*.apk")[0] if not A16 else glob.glob("a16-apk/*.apk")[0]], check=True)
 sh("logcat", "-b", "all", "-c"); shape(*COVER, 0)
 
-if not A16:
+if not A16 and ONE:
     sh("am", "start", "-W", "-n", f"{PKG}/.MainActivity"); time.sleep(4); shot("01-first-open")
     say(not crashed(), "First open: asks for access"); shape(*COVER, 1); sh("am", "force-stop", PKG); sh("am", "start", "-W", "-n", f"{PKG}/.MainActivity"); time.sleep(3); shot("01-first-open-turned"); shape(*COVER, 0)
 
@@ -95,10 +96,10 @@ sh("mkdir -p '/sdcard/Trips/Islands' '/sdcard/Trips/Mountains'; dd if=/dev/zero 
 
 # Before the main screen is ever shown: once it has been, this emulator's own taskbar flickers and restarts its
 # keyboard for good (Android 13 only). The main screen's renaming is checked on Android 16
-renamed(COVER, "cover")
+if ONE: renamed(COVER, "cover")
 
 # ---- Back closes what is open and climbs, before it leaves (Android 16 never calls onBackPressed) ----
-for n, sc in (("cover", COVER), ("main", MAIN)):
+for n, sc in (("cover", COVER), ("main", MAIN)) if ONE else ():
     shape(*sc, 0); go("--es", "right", "Pictures/Coast", "--ei", "now", "1")
     s = until(lambda s: s["panes"][1]["cells"]); alive(); tap(cell(s, (s["panes"][1]["items"] + ["", ""])[1], 1)); s = until(lambda s: s["viewer"]); v = s["viewer"]; shot(f"viewer-{n}"); back(); s = until(lambda s: not s["viewer"]); say(bool(v) and not s["viewer"] and up(), f"Back closes the viewer, {n}")
     words(GEAR); s = until(lambda s: s["sheet"]); o = s["sheet"]; shot(f"settings-{n}"); back(); s = until(lambda s: not s["sheet"]); say(o and not s["sheet"] and up(), f"Back closes Settings, {n}")
@@ -107,7 +108,7 @@ for n, sc in (("cover", COVER), ("main", MAIN)):
 
 if A16:
     renamed(MAIN, "main"); shape(*MAIN, 1); s = go("--es", "left", "home", "--es", "right", "Download"); shot("main-turned"); say(s["mode"] == "STACK", f"Main turned: a pane above and one below the crease ({s['mode']}, rotation {s['rotation']})")
-if not A16:
+if not A16 and ONE:
     # ---- The swipe between panes, from the middle of the list -------------------------------------------
     shape(*COVER, 0); s = go("--es", "left", "Download", "--es", "right", "home", "--ei", "now", "1"); s = until(lambda s: s.get("read"), 40); time.sleep(2); shot("02-cover-phone"); w, h = s["view"]
     say(s["mode"] == "ONE" and s["now"] == 1, "Cover: one pane, the right one first")
@@ -126,11 +127,11 @@ if not A16:
     s = until(lambda s: s["panes"][1]["path"] == "/Pictures"); say(s["panes"][1]["path"] == "/Pictures", "Pulled down with a finger, it opens"); back(); s = state(1.5); shot("02d-cover-shut-again"); say(s["panes"][1]["path"] == "" and up(), "Back shuts it")
 
     # ---- Finding -----------------------------------------------------------------------------------------------
-    s = go("--es", "left", "home", "--es", "right", "home", "--ei", "now", "1"); until(lambda s: s.get("read"), 40); words("Search"); time.sleep(2); shot("02e-search-empty"); sh("input", "text", "pdf%sover%s0"); s = until(lambda s: s["panes"][1]["items"], 15); time.sleep(1); shot("02f-search"); got = s["panes"][1]["items"]; say(len(got) > 5 and all(n.endswith(".pdf") for n in got), f"Search in plain words finds the PDFs: {len(got)}")
+    s = go("--es", "left", "home", "--es", "right", "home", "--ei", "now", "1"); until(lambda s: s.get("read"), 40); words("Search"); time.sleep(2); shot("02e-search-empty"); sh("input", "text", "pdf"); s = until(lambda s: s["panes"][1]["items"], 15); time.sleep(1); shot("02f-search"); got = s["panes"][1]["items"]; say(len(got) > 5 and all(n.endswith(".pdf") for n in got), f"Search in plain words finds the PDFs: {len(got)}")
     back(); back(); s = state(); say(s["panes"][1]["way"] == "LINES" and up(), "Back closes search")
 
     # ---- Its own order in each panel -----------------------------------------------------------------------------
-    s = go("--es", "left", "Pictures/Coast", "--es", "right", "Pictures/Coast", "--ei", "now", "0"); shape(*MAIN, 0); s = go("--es", "left", "Pictures/Coast", "--es", "right", "Pictures/Coast", "--ei", "now", "0", "--es", "open", "sort"); time.sleep(1); shot("04b-main-sort"); words("Size"); back(); s = go("--ei", "now", "1", "--es", "open", "sort"); time.sleep(1); words("Name"); back(); s = until(lambda s: not s["sheet"]); a, b = s["panes"]; shot("04c-main-two-orders")
+    s = go("--es", "left", "Pictures/Coast", "--es", "right", "Pictures/Coast", "--ei", "now", "0"); shape(*MAIN, 0); s = go("--es", "left", "Pictures/Coast", "--es", "right", "Pictures/Coast", "--ei", "now", "0", "--es", "open", "sort"); time.sleep(1); shot("04b-main-sort"); words("Size"); back(); s = go("--es", "left", "Pictures/Coast", "--es", "right", "Pictures/Coast", "--ei", "now", "1", "--es", "open", "sort"); time.sleep(1); words("Name"); back(); s = until(lambda s: not s["sheet"]); a, b = s["panes"]; shot("04c-main-two-orders")
     say(a["path"] == b["path"] == "/Pictures/Coast" and a["by"] == "SIZE" and b["by"] == "NAME" and a["items"] != b["items"], f"One folder, two orders: {a['by']} and {b['by']}")
 
     # ---- New, hidden, copies, the bin -------------------------------------------------------------------------------
@@ -165,6 +166,7 @@ if not A16:
         s = go("--es", "right", f, "--ei", "now", "1"); alive(); s = until(lambda s: s["panes"][1]["cells"]); shot(f"06-{name}-folder"); tap(cell(s, n, 1)); time.sleep(1.5); words("Play"); time.sleep(3); shot(f"07-{name}")
         ses = sh("dumpsys", "audio") if name == "sound" else sh("dumpsys", "media.metrics") + "started"; say(("state:started" in ses) if name == "sound" else until(lambda s: s["viewer"])["viewer"] == n, f"Plays a {name}"); back()
 
+if not A16 and TWO:
     # ---- Moving, on the main screen: dragged from one pane to a folder in the other -----------------------------------
     shape(*MAIN, 0); s = go("--es", "left", "Trips", "--es", "right", "Download", "--ei", "now", "1"); s = until(lambda s: s["panes"][1]["cells"] and s["panes"][0]["cells"]); shot("08-main"); n = "Ferry timetable.pdf"
     a = cell(s, n, 1); b = cell(s, "Islands", 0); finger("DOWN", *a); time.sleep(.9)
@@ -233,4 +235,4 @@ sh("settings", "put", "system", "user_rotation", "0"); sh("wm", "size", "reset")
 L = [l for l in sh("logcat", "-d").splitlines() if "improperly called by" in l and "schedario" in l]; n = len(L); print("\n".join(L[:6])); say(n < 4, f"Layouts asked for during a layout: {n} (Android runs a second pass for one or two; many of them get dropped)")
 say(not crashed(), "No crash" if not crashed() else "Schedario crashed")
 c = sh("logcat", "-b", "crash", "-d"); print(c[-6000:]) if PKG in c else None
-open("app-log.txt", "w").write(sh("logcat", "-d") if not A16 else c); sys.exit(1 if bad else 0)
+open("app-log.txt" if ONE else "app-log-two.txt", "w").write(sh("logcat", "-d") if not A16 else c); sys.exit(1 if bad else 0)

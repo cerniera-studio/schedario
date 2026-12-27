@@ -110,7 +110,7 @@ object Phone {
             s == null -> "Weighing what's on the phone"
             free < whole() / 10 && binSize > 200_000_000 -> "Emptying the bin gives back ${Words.size(binSize)}"
             each > 0 -> "Room for about ${Hang.about(free / each)} more photos like yours"
-            else -> "${Words.size(s.totals[s.home]?.size ?: 0L)} of files, in ${Words.count(s.totals[s.home]?.files ?: 0, "file")}"
+            else -> "${Words.count(s.totals[s.home]?.files ?: 0, "file")}, weighing ${Words.size(s.totals[s.home]?.size ?: 0L)}"
         }
         return Triple(fig, if (gb) "GB free" else "MB free", say)
     }

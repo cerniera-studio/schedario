@@ -88,7 +88,7 @@ class Catena(ctx: Context, private val side: Int, private val calls: Calls) : Vi
         val all = items.map { it to false } + listOfNotNull(bin?.let { it to true }); val n = colsNow(); val cw = box.width() / n; val tight = cw < 190 * d
         val low = maxOf(48 * d, context.sp(18.5f) + context.sp(if (tight) 34f else 16f)); val heavy = items.maxOfOrNull { it.size } ?: 0L
         val w = all.map { (i, _) -> Hang.weight(i.size, heavy) }
-        val (at, high) = Hang.place(w, n, box.height(), low, 190 * d, 64 * d); over = maxOf(0f, high - box.height()); scroll = scroll.coerceIn(0f, over)
+        val (at, high) = Hang.place(w, n, box.height(), low, 190 * d, 58 * d); over = maxOf(0f, high - box.height()); scroll = scroll.coerceIn(0f, over)
         val old = rows.associateBy { it.path }; val m = 22 * d; val mast = if (side == 1) 0 else n - 1; val still = !android.animation.ValueAnimator.areAnimatorsEnabled()
         rows = all.mapIndexed { k, (i, isBin) ->
             val q = at[k]; val was = old[i.path]; val r = if (was != null && was.item == i) was else Row(i, isBin).also { r -> was?.let { o -> r.y = o.y; r.sag = o.sag; r.sagV = o.sagV; r.a = o.a; r.v = o.v; r.b = o.b; r.files = o.files; r.pics.putAll(o.pics) } }
@@ -155,7 +155,9 @@ class Catena(ctx: Context, private val side: Int, private val calls: Calls) : Vi
 
     override fun onDraw(c: Canvas) {
         if (dim <= .01f) return
-        c.save(); c.clipRect(0f, box.top - 3 * d, width.toFloat(), height.toFloat())
+        // More lines than fit fade out above the foot, so no name ever runs under its buttons
+        val more = over - scroll > d; val end = if (over > 0f) box.bottom + 4 * d else height.toFloat()
+        c.save(); c.clipRect(0f, box.top - 3 * d, width.toFloat(), end)
         for (r in rows) {
             if (r.path == away) continue
             val s = hang(r); if (s.y0 - 40 * d > height || s.y0 + s.sag + 20 * d < box.top) continue
@@ -163,10 +165,11 @@ class Catena(ctx: Context, private val side: Int, private val calls: Calls) : Vi
             val picked = r.path in chosen; val n = hits?.get(r.path)
             if (!r.bin) Skin.sling(c, s, front, d, if (front == Front.VETRO) hazed(r) else null, if (r.files.isEmpty()) null else { k, b -> files(k, r, b) })
             Skin.thread(c, s, d, if (r.bin && r.item.size > 0) Kit.ROSSO else Kit.CHAMPAGNE, if (picked) 3f else 1.5f, r.item.hidden)
-            if (!r.bin) Skin.lamp(c, s, d, if (hits != null) (if (n != null) 1f else 0f) else recent(r.item.fresh))
+            if (!r.bin) Skin.lamp(c, s, d, if (hits != null) (if (n != null) 1f else 0f) else if (r.item.size > 0) recent(r.item.fresh) else 0f)
             p.reset(); p.isAntiAlias = true; p.color = Kit.CHAMPAGNE; if (r.lift != 1) c.drawCircle(s.x0, s.y0, 2.4f * d, p); if (r.lift != -1) c.drawCircle(s.x1, s.y1, 2.4f * d, p)
             words(c, r, s, picked, n); if (layer != 0) c.restoreToCount(layer)
         }
+        if (more) { p.reset(); p.shader = android.graphics.LinearGradient(0f, end - 34 * d, 0f, end, withAlpha(Kit.GROUND, 0f), Kit.GROUND, android.graphics.Shader.TileMode.CLAMP); c.drawRect(box.left - 0f, end - 34 * d, box.right, end, p); p.shader = null }
         c.restore()
     }
 

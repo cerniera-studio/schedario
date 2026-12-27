@@ -113,7 +113,7 @@ class Pane(ctx: Context, val side: Int, private val host: Host) : FrameLayout(ct
     private val adapter = object : BaseAdapter() {
         override fun getCount() = if (path == TWINS) twins.size else items.size
         override fun getItem(n: Int): Any = if (path == TWINS) twins[n] else items[n]
-        override fun getItemId(n: Int) = (if (path == TWINS) twins[n].second.path else items[n].path).hashCode().toLong()
+        override fun getItemId(n: Int) = (if (path == TWINS) twins.getOrNull(n)?.second?.path else items.getOrNull(n)?.path).hashCode().toLong()
         override fun hasStableIds() = true
         override fun getView(n: Int, old: View?, parent: ViewGroup): View {
             val c = old as? Cell ?: Cell(context); val h = tall(); if (c.layoutParams?.height != h) c.layoutParams = AbsListView.LayoutParams(-1, h)
@@ -174,7 +174,7 @@ class Pane(ctx: Context, val side: Int, private val host: Host) : FrameLayout(ct
     private val asked = ctx.text("", 15f, Kit.MUTED).apply { setPadding(0, ctx.px(8), 0, ctx.px(4)) }
     private val findRow = LinearLayout(ctx).apply { gravity = Gravity.CENTER_VERTICAL; addView(MarkView(ctx, Mark.FIND, "") {}.apply { isClickable = false; isFocusable = false; importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO }, LinearLayout.LayoutParams(ctx.px(28), ctx.px(28))); addView(asks, LinearLayout.LayoutParams(0, -2, 1f)) }
     private val rule = View(ctx)
-    private val findHead = Head(ctx).apply { visibility = GONE; addView(findRow, LinearLayout.LayoutParams(-1, -2)); addView(rule, LinearLayout.LayoutParams(-1, ctx.px(1.5f))); addView(asked) }
+    private val findHead = Head(ctx).apply { visibility = INVISIBLE; addView(findRow, LinearLayout.LayoutParams(-1, -2)); addView(rule, LinearLayout.LayoutParams(-1, ctx.px(1.5f))); addView(asked) }
 
     /** The material in use, as a small stone: how it works, the finish and the light. */
     private val gear = object : View(ctx) {
@@ -255,7 +255,7 @@ class Pane(ctx: Context, val side: Int, private val host: Host) : FrameLayout(ct
         homeHead.at(hw, 0, false); foldHead.at(hw, 0, false); findHead.at(if (aside) column - ctx(18) else hw, 0, false); gear.at(ctx(48), ctx(48))
         val top = edge.top + ctx(if (tight) 6 else 14)
         homeTop = if (aside) edge.top + ctx(8) else top + homeHead.measuredHeight + ctx(if (tight) 0 else 2); foldTop = if (aside) edge.top + ctx(8) else top + foldHead.measuredHeight + ctx(4); findTop = if (aside) edge.top + ctx(8) else top + findHead.measuredHeight + ctx(2)
-        foot.at(if (aside) column - ctx(4) else inW - ctx(24), ctx(56)); pair.show(one)
+        foot.at(if (aside) column - ctx(20) else inW - ctx(24), ctx(56)); pair.show(one)
         val bw = if (aside) column - ctx(2) else minOf(inW - ctx(18), ctx(560)); bar.measure(MeasureSpec.makeMeasureSpec(bw, MeasureSpec.EXACTLY), MeasureSpec.UNSPECIFIED); footH = if (bar.visibility == VISIBLE) bar.measuredHeight else ctx(56)
         lines.at(w, h); over.at(w, h)
         lines.room(RectF((edge.left + column).toFloat(), homeTop.toFloat(), (w - edge.right).toFloat(), (h - edge.bottom - if (aside) ctx(8) else ctx(76)).toFloat()), !aside)
@@ -311,7 +311,7 @@ class Pane(ctx: Context, val side: Int, private val host: Host) : FrameLayout(ct
             lines.rows.firstOrNull { it.path == top }?.ring(260 * d * (1 - .5f * fromW)); lines.away = null; top = null; fold.visibility = INVISIBLE; items = emptyList(); twins = emptyList(); loaded = false; adapter.notifyDataSetChanged()
             performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
         } else { pa = -9 * d; run(null, .5f, null, 520) }
-        shape(); tint(); host.changed(this); host.need()
+        shape(); tint(); tellHead(); host.changed(this); host.need()
     }
 
     /** Everything set for where [op] is now. */
@@ -430,7 +430,7 @@ class Pane(ctx: Context, val side: Int, private val host: Host) : FrameLayout(ct
             if (mine != turn || of != path || seek != null) return
             shut = l == null; val first = !loaded; loaded = true; val all = weighed(l.orEmpty()); val was = way()
             look = host.look(this, of) ?: Look(); items = if (of == BIN) all else Order.sort(all, look); fit(); if (way() != was || grid.adapter == null) grid.adapter = adapter
-            if (at != null) grid.setSelection(at); nothing(if (of == TWINS) twins.isEmpty() else items.isEmpty())
+            if (at != null && at < adapter.count) grid.setSelection(at); nothing(if (of == TWINS) twins.isEmpty() else items.isEmpty())
             if (first && android.animation.ValueAnimator.areAnimatorsEnabled()) { grid.alpha = 0f; grid.animate().alpha(1f).setDuration(160).start() }
             tellHead(); host.changed(this)
         }

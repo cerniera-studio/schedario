@@ -24,11 +24,12 @@ object Hang {
     class Spot(val col: Int, val y: Float, val h: Float, val sag: Float)
     /**
      * Where each line goes: into the shorter column, in order, with the deepest sag that lets all of them be
-     * seen at once. When even flat lines don't fit, they hang at [short] and the page scrolls.
+     * seen at once. Never so shallow that the weight can't be read: below [short] the page
+     * scrolls instead.
      */
     fun place(w: List<Float>, cols: Int, room: Float, low: Float, most: Float, short: Float): Pair<List<Spot>, Float> {
         fun lay(k: Float): Pair<List<Spot>, Float> { val at = FloatArray(cols); val l = w.map { val h = low + k * it; val c = at.indices.minBy { i -> at[i] }; val y = at[c]; at[c] += h; Spot(c, y, h, k * it) }; return l to (at.maxOrNull() ?: 0f) }
-        if (lay(0f).second > room) return lay(short)
+        if (lay(short).second > room) return lay(short)
         var a = 0f; var b = most; repeat(16) { val m = (a + b) / 2; if (lay(m).second <= room) a = m else b = m }
         return lay(a)
     }

@@ -62,6 +62,10 @@ def back(): sh("input", "keyevent", "KEYCODE_BACK"); time.sleep(1)
 def words(w):
     """Taps something by its words or its spoken name, where the app says it is now."""
     time.sleep(.8); s = until(lambda s: w in s.get("says", {}))
+    # Settled: where it was a moment ago is where it still is (a keyboard may be on its way up)
+    for _ in range(8):
+        was = s.get("says", {}).get(w); s = state(1.6)
+        if was and s.get("says", {}).get(w) == was: break
     if w in s.get("says", {}): tap(mid(s["says"][w])); return True
     say(False, f"no \"{w}\" to tap"); return False
 def there(p): return "yes" in sh(f"[ -e '{HOME}/{p}' ] && echo yes")
@@ -70,7 +74,7 @@ def up(): return PKG in "".join(l for l in sh("dumpsys", "activity", "activities
 
 def renamed(sc, n):
     """A new name, typed with the keyboard up and saved, then undone."""
-    shape(*sc, 0); s = go("--es", "right", "Download", "--ei", "now", "1"); s = until(lambda s: s["panes"][1]["cells"]); hold(cell(s, "Route.gpx", 1)); until(lambda s: s["chosen"]); words("Rename"); time.sleep(3); shot(f"12-{n}-rename")
+    shape(*sc, 0); s = go("--es", "right", "Download", "--ei", "now", "1"); s = until(lambda s: s["panes"][1]["cells"]); hold(cell(s, "Route.gpx", 1)); until(lambda s: s["chosen"]); words("Rename"); time.sleep(5); shot(f"12-{n}-rename")
     sh("input", "text", "Walk"); time.sleep(1); words("Save"); s = until(lambda s: "Walk" in s["note"]); say(there("Download/Walk.gpx") and not there("Download/Route.gpx"), f"Renamed with the keyboard up, {n}: {s['note']}")
     act("Undo"); until(lambda s: "back" in s["note"].lower()); say(there("Download/Route.gpx"), f"Undo gives the old name back, {n}")
 

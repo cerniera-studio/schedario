@@ -392,7 +392,11 @@ class MainActivity : Activity(), Pane.Host, Panes.Calls, Viewer.Calls {
     /** A name, asked for. What's wrong with one is said beside it, not after. */
     private fun ask(title: String, now: String, button: String, act: (String) -> Unit) {
         val f = field("Name", now); val bad = text("", 14f, Kit.ROSSO).apply { visibility = View.GONE }
-        open(title, button to { s -> val w = hands.wrong(f.text.toString().trim()); if (w != null) { bad.text = w; bad.visibility = View.VISIBLE } else { s.dismiss(); act(f.text.toString()) } }) { s -> s.body.addView(f, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(8) }); s.body.addView(bad, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(10) })
+        fun save(s: Sheet) { if (s.closing) return; val w = hands.wrong(f.text.toString().trim()); if (w != null) { bad.text = w; bad.visibility = View.VISIBLE } else { s.dismiss(); act(f.text.toString()) } }
+        open(title, button to ::save) { s ->
+            // The keyboard's own tick does the same as the button
+            f.setOnEditorActionListener { _, k, _ -> if (k == android.view.inputmethod.EditorInfo.IME_ACTION_DONE) { save(s); true } else false }
+            s.body.addView(f, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(8) }); s.body.addView(bad, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(10) })
             // The sheet stands on the keyboard, never behind it, and draws its foot in to fit the turned cover
             s.body.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
                 override fun onViewAttachedToWindow(v: View) {

@@ -69,6 +69,12 @@ def there(p): return "yes" in sh(f"[ -e '{HOME}/{p}' ] && echo yes")
 def crashed(): return f"Process: {PKG}" in sh("logcat", "-b", "crash", "-d")
 def up(): return PKG in "".join(l for l in sh("dumpsys", "activity", "activities").splitlines() if "ResumedActivity" in l)
 
+def renamed(sc, n):
+    """A new name, typed with the keyboard up and saved, then undone."""
+    shape(*sc, 0); s = go("--es", "right", "Download", "--ei", "now", "1"); s = until(lambda s: s["panes"][1]["cells"]); hold(cell(s, "Route.gpx", 1)); until(lambda s: s["chosen"]); words("Rename"); time.sleep(3); shot(f"12-{n}-rename")
+    sh("input", "text", "Walk"); time.sleep(1); words("Save"); s = until(lambda s: "Walk" in s["note"]); say(there("Download/Walk.gpx") and not there("Download/Route.gpx"), f"Renamed with the keyboard up, {n}: {s['note']}")
+    act("Undo"); until(lambda s: "back" in s["note"].lower()); say(there("Download/Route.gpx"), f"Undo gives the old name back, {n}")
+
 COVER = ("823x1920", 320); MAIN = ("1503x1568", 280)
 sh("settings", "put", "system", "accelerometer_rotation", "0"); sh("settings", "put", "global", "hide_error_dialogs", "1")
 subprocess.run(["adb", "install", "-r", glob.glob("*.apk")[0] if not A16 else glob.glob("a16-apk/*.apk")[0]], check=True)
@@ -91,7 +97,7 @@ for n, sc in (("cover", COVER), ("main", MAIN)):
     back(); s = state(); say(s["panes"][1]["path"] == "" and up(), f"Back reaches Phone, {n}"); back(); time.sleep(1); say(not up(), f"Back from Phone leaves, {n}")
 
 if A16:
-    shape(*MAIN, 1); s = go("--es", "left", "Trips", "--es", "right", "Download"); shot("main-turned"); say(s["mode"] == "STACK", f"Main turned: a pane above and one below the crease ({s['mode']}, rotation {s['rotation']})")
+    renamed(MAIN, "main"); renamed(COVER, "cover"); shape(*MAIN, 1); s = go("--es", "left", "Trips", "--es", "right", "Download"); shot("main-turned"); say(s["mode"] == "STACK", f"Main turned: a pane above and one below the crease ({s['mode']}, rotation {s['rotation']})")
 if not A16:
     # ---- The swipe between panes, from the middle of the list -------------------------------------------
     shape(*COVER, 0); s = go("--es", "left", "Download", "--es", "right", "home", "--ei", "now", "1"); shot("02-cover-phone"); w, h = s["view"]
@@ -134,7 +140,8 @@ if not A16:
     s = state(); hold(cell(s, "Packing list.txt", 1)); s = until(lambda s: s["chosen"]); tap(cell(s, "Route.gpx", 1)); s = until(lambda s: s["chosen"] == 2); shot("11-main-chosen"); say(s["chosen"] == 2, f"Held then tapped: {s['chosen']} chosen")
     words("Move to the bin"); s = until(lambda s: "bin" in s["note"]); say(not there("Download/Route.gpx") and not there("Download/Packing list.txt"), f"Binned: {s['note']}")
     act("Undo"); until(lambda s: "back" in s["note"].lower()); say(there("Download/Route.gpx") and there("Download/Packing list.txt"), "Undo brings both out of the bin")
-    s = state(); hold(cell(s, "Notes.txt" if False else "Route.gpx", 1)); until(lambda s: s["chosen"]); words("Rename"); time.sleep(2); shot("12-main-rename"); sh("input", "text", "Walk"); time.sleep(1); words("Save"); s = until(lambda s: "Walk" in s["note"]); say(there("Download/Walk.gpx") and not there("Download/Route.gpx"), f"Renamed with the keyboard up: {s['note']}"); act("Undo"); until(lambda s: "back" in s["note"].lower()); say(there("Download/Route.gpx"), "Undo gives the old name back")
+    # On the main screen this emulator's own taskbar restarts its keyboard twice a second, so that is checked on Android 16
+    renamed(COVER, "cover")
     shape(*COVER, 1); s = go("--es", "right", "Download", "--ei", "now", "1"); s = until(lambda s: s["panes"][1]["cells"]); hold(cell(s, "Route.gpx", 1)); until(lambda s: s["chosen"]); words("Rename"); time.sleep(2); shot("12-cover-turned-rename"); shape(*MAIN, 0)
 
     # ---- The phone's own folders stay put -------------------------------------------------------------------------------------

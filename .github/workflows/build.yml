@@ -173,3 +173,11 @@ jobs:
             android16*.txt
             shot-*.png
             walk.txt
+
+      - name: Attach its pictures to the release
+        if: always()
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          target_commitish: ${{ github.sha }}
+          files: shot-a16-*.png

@@ -84,6 +84,7 @@ class MainActivity : Activity(), Pane.Host, Panes.Calls, Viewer.Calls {
         if (!BuildConfig.DEBUG) return
         opened(intent)
     }
+    override fun onDestroy() { walking = false; super.onDestroy() }
     override fun onNewIntent(i: Intent) { super.onNewIntent(i); setIntent(i); if (BuildConfig.DEBUG) opened(i) }
 
     override fun onResume() {
@@ -473,7 +474,12 @@ class MainActivity : Activity(), Pane.Host, Panes.Calls, Viewer.Calls {
 
     // ---- For the emulator's walk (debug builds only) --------------------------------------------------------------------
 
+    private var walking = false
+    private val again = object : Runnable { override fun run() { record(0); if (walking) Reader.main.postDelayed(this, 700) } }
+
     private fun opened(i: Intent?) {
+        // Only the walk asks for this; in the hand nothing is ever written down
+        if (i?.getBooleanExtra("walk", false) == true && !walking) { walking = true; Reader.main.postDelayed(again, 700) }
         val p = panes ?: return
         i?.getStringExtra("front")?.let { f -> if (f.isEmpty()) prefs.edit().remove("front").apply() else prefs.edit().putString("front", f).apply(); wear() }
         i?.getStringExtra("ground")?.let { g -> ground = g; light(); rebuild() }
@@ -485,8 +491,8 @@ class MainActivity : Activity(), Pane.Host, Panes.Calls, Viewer.Calls {
     }
 
     /** What is on screen and where, for the tests to read. */
-    private fun record() {
-        if (!BuildConfig.DEBUG) return; val p = panes ?: return
+    private fun record(wait: Long = 260) {
+        if (!walking) return; val p = panes ?: return
         p.postDelayed({
             runCatching {
                 fun box(v: View) = IntArray(2).let { v.getLocationInWindow(it); org.json.JSONArray(listOf(it[0], it[1], it[0] + v.width, it[1] + v.height)) }
@@ -496,9 +502,13 @@ class MainActivity : Activity(), Pane.Host, Panes.Calls, Viewer.Calls {
                 val parts = org.json.JSONObject(); if (p.mode == Panes.Mode.ONE) parts.put("dock", box(p.dock)); parts.put("swatch", box(p.swatch)); o.put("parts", parts)
                 o.put("panes", org.json.JSONArray(p.panes.map { q -> org.json.JSONObject().put("path", q.path.removePrefix(Reader.HOME.path)).put("way", q.way().name).put("by", q.look.by.name).put("box", box(q)).put("top", q.grid.paddingTop).put("foot", q.grid.paddingBottom).put("items", org.json.JSONArray(q.items.take(80).map { it.name }))
                     .put("cells", org.json.JSONArray(q.cells().map { c -> org.json.JSONObject().put("name", c.item?.name).put("box", box(c)) })) }))
-                File(filesDir, "layout.json").writeText(o.toString())
+                // Every word and button to be seen, the topmost last, so a tap goes where a finger would
+                val says = org.json.JSONObject()
+                fun read(v: View) { if (v.visibility != View.VISIBLE || v.alpha < .05f || v.width == 0) return; val t = v.contentDescription?.toString() ?: (v as? android.widget.TextView)?.text?.toString(); if (!t.isNullOrEmpty()) says.put(t, box(v)); if (v is android.view.ViewGroup) for (k in 0 until v.childCount) read(v.getChildAt(k)) }
+                read(window.decorView); o.put("says", says)
+                val f = File(filesDir, "layout.json.new"); f.writeText(o.toString()); f.renameTo(File(filesDir, "layout.json"))
             }
-        }, 260)
+        }, wait)
     }
 
     companion object {

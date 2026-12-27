@@ -29,10 +29,10 @@ def go(*extra, stop=True):
     extra = [f"'{e}'" if e == "" or " " in e or "/" in e else e for e in extra]
     if stop: sh("am", "force-stop", PKG)
     want = sh("settings", "get", "system", "user_rotation").strip()
-    sh("am", "start", "-W", "-n", f"{PKG}/.MainActivity", *extra); time.sleep(4 if stop else 2); s = state()
+    sh("am", "start", "-W", "-n", f"{PKG}/.MainActivity", "--ez", "walk", "true", *extra); time.sleep(4 if stop else 2); s = state()
     for _ in range(3):
         if str(s.get("rotation", want)) == want: break
-        sh("wm", "user-rotation", "lock", "0"); time.sleep(1); sh("wm", "user-rotation", "lock", want); time.sleep(3); sh("am", "force-stop", PKG); sh("am", "start", "-W", "-n", f"{PKG}/.MainActivity", *extra); time.sleep(4); s = state()
+        sh("wm", "user-rotation", "lock", "0"); time.sleep(1); sh("wm", "user-rotation", "lock", want); time.sleep(3); sh("am", "force-stop", PKG); sh("am", "start", "-W", "-n", f"{PKG}/.MainActivity", "--ez", "walk", "true", *extra); time.sleep(4); s = state()
     return s
 def alive():
     if sh("echo", "here", t=20).strip() != "here": say(False, "The emulator itself was lost, so this says nothing about the app"); sys.exit(1)
@@ -60,13 +60,9 @@ def hold(xy): sh("input", "swipe", *map(str, (*xy, *xy)), "1800"); time.sleep(.8
 def finger(what, x, y): sh("input", "motionevent", what, str(int(x)), str(int(y)))
 def back(): sh("input", "keyevent", "KEYCODE_BACK"); time.sleep(1)
 def words(w):
-    """Taps something by its words or its spoken name."""
-    for _ in range(4):
-        sh("rm", "-f", "/sdcard/ui.xml"); sh("uiautomator", "dump", "/data/local/tmp/ui.xml"); x = sh("cat", "/data/local/tmp/ui.xml")
-        for n in x.split("<node")[1:]:
-            if f'text="{w}"' in n or f'content-desc="{w}"' in n:
-                b = list(map(int, re.findall(r"\d+", re.search(r'bounds="([^"]*)"', n)[1]))); tap(mid(b)); return True
-        time.sleep(1)
+    """Taps something by its words or its spoken name, where the app says it is now."""
+    time.sleep(.8); s = until(lambda s: w in s.get("says", {}))
+    if w in s.get("says", {}): tap(mid(s["says"][w])); return True
     say(False, f"no \"{w}\" to tap"); return False
 def there(p): return "yes" in sh(f"[ -e '{HOME}/{p}' ] && echo yes")
 def crashed(): return f"Process: {PKG}" in sh("logcat", "-b", "crash", "-d")
@@ -187,7 +183,7 @@ if not A16:
     sh("wm", "size", COVER[0]); time.sleep(4); s = state(); shot("15-folded-with-picture"); say(s["viewer"] == v and v != "", f"Folding keeps {v} open")
 
 sh("settings", "put", "system", "user_rotation", "0"); sh("wm", "size", "reset"); sh("wm", "density", "reset")
-n = sh("logcat", "-d").count("improperly called by com.cerniera.schedario"); say(n == 0, f"Nothing asks to be laid out while it is being laid out ({n} times)")
+L = [l for l in sh("logcat", "-d").splitlines() if "improperly called by" in l and "schedario" in l]; n = len(L); print("\n".join(L[:6])); say(n == 0, f"Nothing asks to be laid out while it is being laid out ({n} times)")
 say(not crashed(), "No crash" if not crashed() else "Schedario crashed")
 c = sh("logcat", "-b", "crash", "-d"); print(c[-6000:]) if PKG in c else None
 open("app-log.txt", "w").write(sh("logcat", "-d") if not A16 else c); sys.exit(1 if bad else 0)

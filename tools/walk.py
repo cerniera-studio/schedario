@@ -91,6 +91,10 @@ sh("appops", "set", "--uid", PKG, "MANAGE_EXTERNAL_STORAGE", "allow")
 subprocess.run("adb push -a samples/. /sdcard/", shell=True, check=True, stdout=subprocess.DEVNULL); time.sleep(1)
 sh("mkdir -p '/sdcard/Trips/Islands' '/sdcard/Trips/Mountains'")
 
+# Before the main screen is ever shown: once it has been, this emulator's own taskbar flickers and restarts its
+# keyboard for good (Android 13 only). The main screen's renaming is checked on Android 16
+renamed(COVER, "cover")
+
 # ---- Back closes what is open and climbs, before it leaves (Android 16 never calls onBackPressed) ----
 for n, sc in (("cover", COVER), ("main", MAIN)):
     shape(*sc, 0); go("--es", "right", "Pictures/Coast", "--ei", "now", "1")
@@ -100,7 +104,7 @@ for n, sc in (("cover", COVER), ("main", MAIN)):
     back(); s = state(); say(s["panes"][1]["path"] == "" and up(), f"Back reaches Phone, {n}"); back(); time.sleep(1); say(not up(), f"Back from Phone leaves, {n}")
 
 if A16:
-    renamed(MAIN, "main"); renamed(COVER, "cover"); shape(*MAIN, 1); s = go("--es", "left", "Trips", "--es", "right", "Download"); shot("main-turned"); say(s["mode"] == "STACK", f"Main turned: a pane above and one below the crease ({s['mode']}, rotation {s['rotation']})")
+    renamed(MAIN, "main"); shape(*MAIN, 1); s = go("--es", "left", "Trips", "--es", "right", "Download"); shot("main-turned"); say(s["mode"] == "STACK", f"Main turned: a pane above and one below the crease ({s['mode']}, rotation {s['rotation']})")
 if not A16:
     # ---- The swipe between panes, from the middle of the list -------------------------------------------
     shape(*COVER, 0); s = go("--es", "left", "Download", "--es", "right", "home", "--ei", "now", "1"); shot("02-cover-phone"); w, h = s["view"]
@@ -143,8 +147,6 @@ if not A16:
     s = state(); hold(cell(s, "Packing list.txt", 1)); s = until(lambda s: s["chosen"]); tap(cell(s, "Route.gpx", 1)); s = until(lambda s: s["chosen"] == 2); shot("11-main-chosen"); say(s["chosen"] == 2, f"Held then tapped: {s['chosen']} chosen")
     words("Move to the bin"); s = until(lambda s: "bin" in s["said"]); say(not there("Download/Route.gpx") and not there("Download/Packing list.txt"), f"Binned: {s['said']}")
     act("Undo"); until(lambda s: "back" in s["said"].lower()); say(there("Download/Route.gpx") and there("Download/Packing list.txt"), "Undo brings both out of the bin")
-    # On the main screen this emulator's own taskbar restarts its keyboard twice a second, so that is checked on Android 16
-    renamed(COVER, "cover")
     shape(*COVER, 1); s = go("--es", "right", "Download", "--ei", "now", "1"); s = until(lambda s: s["panes"][1]["cells"]); hold(cell(s, "Route.gpx", 1)); until(lambda s: s["chosen"]); words("Rename"); time.sleep(2); shot("12-cover-turned-rename"); shape(*MAIN, 0)
 
     # ---- The phone's own folders stay put -------------------------------------------------------------------------------------

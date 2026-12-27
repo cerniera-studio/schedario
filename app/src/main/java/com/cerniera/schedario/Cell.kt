@@ -89,7 +89,8 @@ class Cell(ctx: Context) : View(ctx) {
         if (front.glass) frosted(c, w, h, fh)
         p.reset(); p.isFilterBitmap = true
         c.drawBitmap(Materials.front(front, width, fh, d, cut), 0f, 0f, p)
-        card(c, i, w, fh.toFloat())
+        // Its name stays where it was: it's the one thing to read just as something is let go over it
+        card(c, i, w, fh - open * h * .13f)
         c.restore(); c.restore()
         if (chosen) tick(c, w - 17 * d, 17 * d)
     }
@@ -197,7 +198,8 @@ class Cell(ctx: Context) : View(ctx) {
 
     /** A file as itself: its own picture if it has one, else the paper, ledger, sleeve or film it is. */
     private fun thing(c: Canvas, i: Item, at: RectF, seed: Int) {
-        val b = pics[i.path]
+        // The frosted copy is drawn off screen, where pictures held in graphics memory can't go
+        val b = pics[i.path]?.let { if (!c.isHardwareAccelerated && it.config == Bitmap.Config.HARDWARE) it.copy(Bitmap.Config.ARGB_8888, false) else it }
         if (b == null) { Art.draw(c, at, i.kind, seed, p); return }
         val k = maxOf(at.width() / b.width, at.height() / b.height); val sw = at.width() / k; val sh = at.height() / k
         // A page is read from its top; a picture from its middle

@@ -43,7 +43,7 @@ import kotlin.math.hypot
  * showing, so the two can't differ. Closing returns to the picture last seen, not the one first opened.
  */
 class Viewer(private val act: Activity, list: List<Item>, at: Int, private val calls: Calls) : FrameLayout(act) {
-    interface Calls { fun closed(last: Item?); fun share(i: Item); fun bin(i: Item) }
+    interface Calls { fun closed(last: Item?); fun shown(i: Item); fun share(i: Item); fun bin(i: Item) }
 
     var list = list; private set
     var at = at; private set
@@ -90,7 +90,7 @@ class Viewer(private val act: Activity, list: List<Item>, at: Int, private val c
         for (k in listOf(at, at + 1, at - 1)) if (k in list.indices && k !in pages) pages[k] = Page(list[k]).also { stage.addView(it, LayoutParams(-1, -1)) }
         pages.forEach { (k, p) -> if (k != at) p.rest() }
         val i = list[at]; name.text = i.name; place.text = "${at + 1} of ${list.size} · ${Words.under(i)}"
-        transport.follow(pages[at]); place()
+        transport.follow(pages[at]); place(); calls.shown(i)
         announceForAccessibility("${i.name}, ${at + 1} of ${list.size}")
     }
 

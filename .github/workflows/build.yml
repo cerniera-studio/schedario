@@ -99,7 +99,7 @@ jobs:
           sudo udevadm trigger --name-match=kvm
 
       - name: Make the sample files
-        run: pip install --break-system-packages pillow && python3 tools/samples.py
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null && pip install --break-system-packages pillow && python3 tools/samples.py
 
       - name: Run on emulator
         uses: reactivecircus/android-emulator-runner@v2
@@ -152,7 +152,7 @@ jobs:
           sudo udevadm trigger --name-match=kvm
 
       - name: Make the sample files
-        run: pip install --break-system-packages pillow && python3 tools/samples.py
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null && pip install --break-system-packages pillow && python3 tools/samples.py
 
       - name: Open on Android 16
         uses: reactivecircus/android-emulator-runner@v2

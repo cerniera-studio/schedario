@@ -201,6 +201,7 @@ class MainActivity : Activity(), Pane.Host, Panes.Calls, Viewer.Calls {
         panes?.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
         light(); backs(); record()
     }
+    override fun shown(i: Item) = record()
     override fun closed(last: Item?) {
         val v = viewer ?: return; viewer = null
         panes?.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
@@ -239,19 +240,22 @@ class MainActivity : Activity(), Pane.Host, Panes.Calls, Viewer.Calls {
     private var note: Note? = null
     private val fade = Runnable { note = null; bars() }
 
-    private fun say(words: String, vararg acts: Pair<String, () -> Unit>, stay: Long = if (acts.isEmpty()) 3600L else 9000L) {
-        note = Note(words, acts.toList()); Reader.main.removeCallbacks(fade); if (stay > 0) Reader.main.postDelayed(fade, stay); bars()
+    private fun say(words: String, vararg acts: Pair<String, () -> Unit>, stay: Long = if (acts.isEmpty()) 3600L else 10000L) {
+        // Longer for anyone who has asked Android for more time to read
+        val long = if (stay > 0) getSystemService(android.view.accessibility.AccessibilityManager::class.java).getRecommendedTimeoutMillis(stay.toInt(), android.view.accessibility.AccessibilityManager.FLAG_CONTENT_CONTROLS or android.view.accessibility.AccessibilityManager.FLAG_CONTENT_TEXT).toLong() else 0L
+        note = Note(words, acts.toList()); Reader.main.removeCallbacks(fade); if (long > 0) Reader.main.postDelayed(fade, long); bars(); record()
     }
 
     /** One place for both: what was just done, with its way back, and what can be done with what's chosen. */
     private fun bars() {
         val p = panes ?: return; val low = p.low; low.removeAllViews()
-        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        p.lowSide = if (chosen.isNotEmpty()) p.panes.indexOf(chosenIn).coerceAtLeast(0) else p.now
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; clipChildren = false }
         note?.let { n ->
             col.addView(LinearLayout(this).apply {
                 gravity = Gravity.CENTER_VERTICAL; background = rounded(Kit.INK, px(26).toFloat()); setPadding(px(20), 0, px(8), 0); minimumHeight = px(52); elevation = px(6).toFloat()
                 addView(text(n.words, 15f, Kit.GROUND, 500).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END; accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE; setPadding(0, px(8), 0, px(8)) }, LinearLayout.LayoutParams(0, -2, 1f))
-                n.acts.forEach { (w, f) -> addView(text(w, 15f, if (Kit.dark) 0xFF745829.toInt() else 0xFFE2C48E.toInt(), 600).apply { gravity = Gravity.CENTER; setPadding(px(12), 0, px(12), 0); isClickable = true; isFocusable = true; setOnClickListener { performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK); note = null; bars(); f() } }, LinearLayout.LayoutParams(-2, px(48))) }
+                n.acts.forEach { (w, f) -> addView(text(w, 15f, if (Kit.dark) 0xFF745829.toInt() else 0xFFE2C48E.toInt(), 600).apply { gravity = Gravity.CENTER; setPadding(px(12), 0, px(12), 0); tag = "act"; isClickable = true; isFocusable = true; setOnClickListener { performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK); note = null; bars(); f() } }, LinearLayout.LayoutParams(-2, px(48))) }
             }, LinearLayout.LayoutParams(-1, -2).apply { if (chosen.isNotEmpty()) bottomMargin = px(8) else if (p.mode == Panes.Mode.ONE && !p.short) bottomMargin = px(66) })
         }
         if (chosen.isNotEmpty()) {
@@ -262,14 +266,14 @@ class MainActivity : Activity(), Pane.Host, Panes.Calls, Viewer.Calls {
                 fun act(m: Mark, w: String, says: String, f: () -> Unit) = addView(LinearLayout(context).apply {
                     orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; isClickable = true; isFocusable = true; contentDescription = says; setOnClickListener { performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK); f() }
                     addView(object : View(context) { val q = Paint(); val h = android.graphics.Path(); override fun onDraw(c: Canvas) = MarkView.draw(c, m, width / 2f, height / 2f, 21f * resources.displayMetrics.density, Kit.INK, q, h) }, LinearLayout.LayoutParams(px(26), px(24)))
-                    addView(text(w, 12.5f, Kit.INK, 500).apply { isSingleLine = true })
+                    addView(text(w, 12.5f, Kit.INK, 500).apply { isSingleLine = true }, LinearLayout.LayoutParams(-2, -2))
                 }, LinearLayout.LayoutParams(0, px(60), 1f))
                 val n = chosen.size; val where = Reader.title(to?.path ?: "")
                 act(Mark.CLOSE, n.toString(), "$n chosen. Let go of them") { clear() }
                 act(Mark.MOVE, "Move", "Move to $where") { to?.let { t -> val l = picked(); clear(); drop(l, t.path) } }
                 act(Mark.COPY, "Copy", "Copy to $where") { to?.let { t -> val l = picked(); clear(); work(Hands.Did.COPIED, l, t.path) } }
                 act(Mark.SHARE, "Share", "Share") { shareAll(picked()) }
-                if (n == 1) act(Mark.RENAME, "Rename", "Rename") { picked().firstOrNull()?.let(::rename) }
+                if (n == 1 && !ours(chosen.first())) act(Mark.RENAME, "Rename", "Rename") { picked().firstOrNull()?.let(::rename) }
                 act(Mark.BIN, "Bin", "Move to the bin") { val l = picked(); clear(); work(Hands.Did.BINNED, l, null) }
             }, LinearLayout.LayoutParams(-1, px(60)))
         }
@@ -284,9 +288,13 @@ class MainActivity : Activity(), Pane.Host, Panes.Calls, Viewer.Calls {
     override fun drop(what: List<Item>, into: String) { if (chosen.isNotEmpty()) clear(); work(Hands.Did.MOVED, what, into) }
     override fun bin(i: Item) = work(Hands.Did.BINNED, listOf(i), null)
 
+    /** Android, DCIM, Download and the like: other apps look for them by name, so they're never moved, renamed or binned. */
+    private fun ours(path: String) = File(path).let { it.parent == Reader.HOME.path && it.name in OWN }
+
     @Volatile private var stopping = false
     private fun work(did: Hands.Did, what: List<Item>, into: String?) {
         if (what.isEmpty()) return
+        if (did != Hands.Did.COPIED) what.firstOrNull { ours(it.path) }?.let { say("${it.name} is one of the phone's own folders, so it stays where it is"); return }
         val files = what.map { File(it.path) }; stopping = false
         val doing = when (did) { Hands.Did.COPIED -> "Copying"; Hands.Did.BINNED -> "Binning"; else -> "Moving" }
         // Only said when it takes long enough to wonder
@@ -467,7 +475,7 @@ class MainActivity : Activity(), Pane.Host, Panes.Calls, Viewer.Calls {
                 fun box(v: View) = IntArray(2).let { v.getLocationInWindow(it); org.json.JSONArray(listOf(it[0], it[1], it[0] + v.width, it[1] + v.height)) }
                 val o = org.json.JSONObject().put("mode", p.mode.name).put("short", p.short).put("now", p.now).put("front", front.name).put("dark", Kit.dark).put("density", resources.displayMetrics.density.toDouble())
                     .put("rotation", display?.rotation ?: 0).put("view", org.json.JSONArray(listOf(p.width, p.height))).put("sheet", sheet != null).put("chosen", chosen.size).put("note", note?.words ?: "")
-                    .put("viewer", viewer?.item?.name ?: "")
+                    .put("viewer", viewer?.item?.name ?: "").put("acts", org.json.JSONObject().also { a -> fun look(v: View) { if (v.tag == "act") a.put((v as android.widget.TextView).text.toString(), box(v)); if (v is android.view.ViewGroup) for (k in 0 until v.childCount) look(v.getChildAt(k)) }; look(p.low) })
                 val parts = org.json.JSONObject(); if (p.mode == Panes.Mode.ONE) parts.put("dock", box(p.dock)); parts.put("swatch", box(p.swatch)); o.put("parts", parts)
                 o.put("panes", org.json.JSONArray(p.panes.map { q -> org.json.JSONObject().put("path", q.path.removePrefix(Reader.HOME.path)).put("way", q.way().name).put("by", q.look.by.name).put("box", box(q)).put("top", q.grid.paddingTop).put("foot", q.grid.paddingBottom).put("items", org.json.JSONArray(q.items.take(80).map { it.name }))
                     .put("cells", org.json.JSONArray(q.cells().map { c -> org.json.JSONObject().put("name", c.item?.name).put("box", box(c)) })) }))
@@ -476,5 +484,9 @@ class MainActivity : Activity(), Pane.Host, Panes.Calls, Viewer.Calls {
         }, 260)
     }
 
-    companion object { private val working = Executors.newSingleThreadExecutor { Thread(it, "hands") } }
+    companion object {
+        private val OWN = setOf("Android", Environment.DIRECTORY_ALARMS, Environment.DIRECTORY_AUDIOBOOKS, Environment.DIRECTORY_DCIM, Environment.DIRECTORY_DOCUMENTS, Environment.DIRECTORY_DOWNLOADS, Environment.DIRECTORY_MOVIES, Environment.DIRECTORY_MUSIC,
+            Environment.DIRECTORY_NOTIFICATIONS, Environment.DIRECTORY_PICTURES, Environment.DIRECTORY_PODCASTS, Environment.DIRECTORY_RECORDINGS, Environment.DIRECTORY_RINGTONES)
+        private val working = Executors.newSingleThreadExecutor { Thread(it, "hands") }
+    }
 }

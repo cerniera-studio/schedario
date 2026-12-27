@@ -73,7 +73,9 @@ class Panes(private val act: Activity, host: Pane.Host, private val calls: Calls
     val swatch = Swatch(act)
     private val tag = act.text("", 14f, Kit.INK, 500).apply { rotation = 90f; alpha = 0f; setPadding(act.px(14), act.px(7), act.px(14), act.px(7)); importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO }
     /** Bars that take the dock's place or sit over it: what's chosen, and what was just done. */
-    val low = FrameLayout(act)
+    val low = FrameLayout(act).apply { clipChildren = false; clipToPadding = false }
+    /** Side by side, the bars belong to one pane, clear of the crease. */
+    var lowSide = 1
     private var carried: Carry? = null
 
     private var bars = intArrayOf(0, 0, 0, 0)
@@ -120,7 +122,7 @@ class Panes(private val act: Activity, host: Pane.Host, private val calls: Calls
         seam.size(if (mode == Mode.STACK) w else act.px(44), if (mode == Mode.STACK) act.px(44) else h)
         veilTop.size(w, bars[1] + headH + act.px(8)); veilMid.size(w, headH + act.px(8)); veilLow.size(w, bars[3] + act.px(84))
         tag.measure(MeasureSpec.UNSPECIFIED, MeasureSpec.UNSPECIFIED)
-        low.measure(MeasureSpec.makeMeasureSpec(minOf(w - bars[0] - bars[2] - act.px(20), act.px(560)), MeasureSpec.EXACTLY), MeasureSpec.UNSPECIFIED)
+        low.measure(MeasureSpec.makeMeasureSpec(if (mode == Mode.SIDE) minOf(pw - act.px(36) - maxOf(bars[0], bars[2]), act.px(560)) else minOf(w - bars[0] - bars[2] - act.px(20), act.px(560)), MeasureSpec.EXACTLY), MeasureSpec.UNSPECIFIED)
         carried?.measure(MeasureSpec.UNSPECIFIED, MeasureSpec.UNSPECIFIED)
         setMeasuredDimension(w, h)
     }
@@ -139,7 +141,7 @@ class Panes(private val act: Activity, host: Pane.Host, private val calls: Calls
             // Kept clear of the crease on the side that meets it
             val fold = act.px(22)
             p.inset(if (mode == Mode.SIDE && i == 1) fold else side + bars[0], (if (mode == Mode.STACK && i == 1) act.px(4) else bars[1]) + headH,
-                if (mode == Mode.SIDE && i == 0) fold else side + bars[2], if (mode == Mode.STACK && i == 0) act.px(20) else foot + (if (low.childCount > 0) act.px(64) else 0))
+                if (mode == Mode.SIDE && i == 0) fold else side + bars[2], if (mode == Mode.STACK && i == 0) act.px(20) else foot + (if (low.childCount > 0 && (mode != Mode.SIDE || i == lowSide)) act.px(64) else 0))
             p.translationZ = 0f
         }
         heads[0].at(if (one) bars[0] else bars[0].coerceAtMost(w), bars[1])
@@ -159,7 +161,7 @@ class Panes(private val act: Activity, host: Pane.Host, private val calls: Calls
         veilTop.at(0, 0); veilMid.at(0, h / 2 + act.px(1)); veilMid.visibility = if (mode == Mode.STACK) VISIBLE else GONE
         veilLow.at(0, h - veilLow.measuredHeight); veilLow.visibility = if (one && !short) VISIBLE else GONE
         tag.at(0, 0)
-        low.at((w - low.measuredWidth) / 2, h - bars[3] - act.px(if (one && !short) 12 else 14) - low.measuredHeight)
+        low.at(if (mode == Mode.SIDE) panes[lowSide].let { it.left + (it.width - low.measuredWidth) / 2 } else (w - low.measuredWidth) / 2, h - bars[3] - act.px(if (one && !short) 12 else 14) - low.measuredHeight)
         carried?.at(0, 0)
         if (raf == 0 && drag == null) x = if (now == 1) 0f else w.toFloat()
         place(); inert()

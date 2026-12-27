@@ -22,7 +22,7 @@ import java.security.MessageDigest
  */
 class Hands(private val bin: File, private val now: () -> Long = System::currentTimeMillis) {
 
-    enum class Did { MOVED, COPIED, BINNED, RENAMED, MADE }
+    enum class Did { MOVED, COPIED, BINNED, RENAMED, MADE, HIDDEN, SHOWN, RESTORED }
 
     /** What a job did: where each thing was, and where it is now. */
     data class Done(val did: Did, val steps: List<Pair<File, File>>, val problem: String? = null)
@@ -137,6 +137,54 @@ class Hands(private val bin: File, private val now: () -> Long = System::current
         return Done(Did.RENAMED, listOf(f to to))
     }
 
+    /**
+     * Hidden the way the whole phone understands it: a dot in front of the name. Gallery and the other file
+     * apps leave it out too. Showing takes the dot away again.
+     */
+    fun hide(what: List<File>) = each(Did.HIDDEN, what, Quiet) { f -> if (f.name.startsWith(".")) null else f to retitle(f, "." + f.name) }
+    fun show(what: List<File>) = each(Did.SHOWN, what, Quiet) { f -> val n = f.name.trimStart('.'); if (n == f.name || n.isEmpty()) null else f to retitle(f, n) }
+    private fun retitle(f: File, name: String): File {
+        if (!f.exists()) throw Refused("${f.name} is no longer there")
+        return free(f.parentFile!!, name).also { if (!f.renameTo(it)) throw IOException("${f.name} couldn't be changed") }
+    }
+
+    /** An empty text file, ready to be opened and written in. */
+    fun note(parent: File, name: String): Done {
+        val typed = name.trim(); wrong(typed)?.let { return Done(Did.MADE, emptyList(), it) }
+        val clean = if (Kind.ending(typed).isEmpty()) "$typed.txt" else typed; val f = File(parent, clean)
+        if (f.exists()) return Done(Did.MADE, emptyList(), "There's already a $clean here")
+        return if (runCatching { f.createNewFile() }.getOrDefault(false)) Done(Did.MADE, listOf(parent to f)) else Done(Did.MADE, emptyList(), "$clean couldn't be made here")
+    }
+
+    /** Byte for byte, read now: what must hold before a copy may go to the bin. */
+    fun same(a: File, b: File, w: Watch = Quiet): Boolean {
+        if (!a.isFile || !b.isFile || a.length() != b.length() || a.canonicalPath == b.canonicalPath) return false
+        val x = ByteArray(1 shl 18); val y = ByteArray(1 shl 18)
+        FileInputStream(a).use { i -> FileInputStream(b).use { j ->
+            while (true) {
+                if (w.stop) throw Stopped()
+                val n = fill(i, x); val m = fill(j, y)
+                if (n != m) return false; if (n == 0) return true
+                for (k in 0 until n) if (x[k] != y[k]) return false
+            }
+        } }
+    }
+
+    /** Reads until [b] is full or the file ends. (Java's own readNBytes only came with Android 13.) */
+    private fun fill(i: FileInputStream, b: ByteArray): Int { var n = 0; while (n < b.size) { val k = i.read(b, n, b.size - n); if (k < 0) break; n += k }; return n }
+
+    /** Bins copies, each only if its keeper still stands and still holds the very same bytes. [pairs]: keeper to copy. */
+    fun binCopies(pairs: List<Pair<File, File>>, w: Watch = Quiet): Done {
+        val good = ArrayList<File>(); var odd = 0
+        for ((i, p) in pairs.withIndex()) {
+            if (w.stop) return Done(Did.BINNED, emptyList(), "Stopped")
+            w.at(i, pairs.size, p.second.name)
+            try { if (same(p.first, p.second, w)) good += p.second else odd++ } catch (e: Stopped) { return Done(Did.BINNED, emptyList(), "Stopped") } catch (e: IOException) { odd++ }
+        }
+        val d = bin(good, w)
+        return if (odd > 0 && d.problem == null) d.copy(problem = "$odd had changed since, so ${if (odd == 1) "it was" else "they were"} left alone") else d
+    }
+
     fun make(parent: File, name: String): Done {
         val clean = name.trim()
         wrong(clean)?.let { return Done(Did.MADE, emptyList(), it) }
@@ -186,6 +234,13 @@ class Hands(private val bin: File, private val now: () -> Long = System::current
         return back
     }
 
+    /** Several at once, and with a way back, like any other job. */
+    fun putBack(l: List<Binned>): Done {
+        val steps = ArrayList<Pair<File, File>>()
+        for (b in l) try { steps += b.file to restore(b) } catch (e: IOException) { return Done(Did.RESTORED, steps, e.message) }
+        return Done(Did.RESTORED, steps)
+    }
+
     /** The only thing in Schedario that deletes for good. */
     fun forget(b: List<Binned>) = b.forEach { File(bin, it.id).deleteRecursively() }
 
@@ -196,7 +251,7 @@ class Hands(private val bin: File, private val now: () -> Long = System::current
         var left: String? = null
         for ((from, to) in d.steps.asReversed()) try {
             when (d.did) {
-                Did.MOVED, Did.RENAMED -> {
+                Did.MOVED, Did.RENAMED, Did.HIDDEN, Did.SHOWN -> {
                     if (!to.exists()) throw Refused("${to.name} is no longer there")
                     val home = from.parentFile!!
                     if (!home.isDirectory && !home.mkdirs()) throw Refused("${home.name} is no longer there")
@@ -205,9 +260,9 @@ class Hands(private val bin: File, private val now: () -> Long = System::current
                     if (!by.renameTo(free(home, from.name))) throw IOException("${from.name} couldn't be put back")
                 }
                 // The copy goes to the bin rather than away: it may have been worked on since
-                Did.COPIED -> if (to.exists()) bin(listOf(to)).problem?.let { throw IOException(it) }
+                Did.COPIED, Did.RESTORED -> if (to.exists()) bin(listOf(to)).problem?.let { throw IOException(it) }
                 Did.BINNED -> restore(binned().firstOrNull { it.file == to } ?: throw Refused("${from.name} is no longer in the bin"))
-                Did.MADE -> if (to.listFiles().isNullOrEmpty()) to.delete() else throw Refused("${to.name} has something in it now")
+                Did.MADE -> if (if (to.isFile) to.length() == 0L else to.listFiles().isNullOrEmpty()) to.delete() else throw Refused("${to.name} has something in it now")
             }
         } catch (e: IOException) { left = e.message }
         return left

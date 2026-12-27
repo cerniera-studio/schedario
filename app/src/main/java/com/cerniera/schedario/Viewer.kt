@@ -58,7 +58,8 @@ class Viewer(private val act: Activity, list: List<Item>, at: Int, private val c
         addView(MarkView(act, Mark.BACK, "Close", false, Kit.Fixed.IVORY) { close() }, LinearLayout.LayoutParams(act.px(52), act.px(52)))
         addView(LinearLayout(act).apply { orientation = LinearLayout.VERTICAL; addView(name); addView(place) }, LinearLayout.LayoutParams(0, -2, 1f))
         addView(MarkView(act, Mark.SHARE, "Share", false, Kit.Fixed.IVORY) { item?.let(calls::share) }, LinearLayout.LayoutParams(act.px(52), act.px(52)))
-        addView(MarkView(act, Mark.BIN, "Move to the bin", false, Kit.Fixed.IVORY) { item?.let(calls::bin) }, LinearLayout.LayoutParams(act.px(52), act.px(52)))
+        // Across a gap from Share, so neither is ever tapped for the other
+        addView(MarkView(act, Mark.BIN, "Move to the bin", false, Kit.Fixed.IVORY) { item?.let(calls::bin) }, LinearLayout.LayoutParams(act.px(52), act.px(52)).apply { marginStart = act.px(18) })
     }
     private val transport = Transport()
     private var bars = true

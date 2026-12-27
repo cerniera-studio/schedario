@@ -65,4 +65,12 @@ for k, n in enumerate(["Morning", "Slow train", "Two rivers", "Lamplight"]): tun
 if os.system("which ffmpeg > /dev/null") == 0:
     for k, (n, src) in enumerate([("Waves", "gradients=s=1280x720:d=8:c0=#20405a:c1=#e8c8a0:speed=0.05"), ("Walk home", "gradients=s=720x1280:d=6:c0=#302038:c1=#d88060:speed=0.05")]):
         p = place("Movies", n + ".mp4"); os.system(f'ffmpeg -loglevel error -y -f lavfi -i "{src}:r=24" -c:v libx264 -profile:v baseline -pix_fmt yuv420p "{p}"'); put(p, 7 + k * 4)
+# Kept twice, under other names and in other folders: what the copies page is for
+import shutil
+for a, b, days in ((("Pictures", "Coast", "Harbour.jpg"), ("Download", "IMG-0412.jpg"), 0.4), (("Pictures", "Garden", "Quince.jpg"), ("Documents", "Quince tree.jpg"), 2), (("Download", "Wallpaper pack.zip"), ("Documents", "House", "wallpaper_pack_final.zip"), 1)):
+    shutil.copy(place(*a), place(*b)); put(place(*b), days)
+text(("Documents", ".Old draft.txt"), "Not this one", 90)
+# Long names, as real documents have, for reading at every column step
+for k, n in enumerate(["Minutes_of_the_allotment_society_2026-11-04.docx", "Minutes_of_the_allotment_society_2026-10-07.docx", "Quarterly rota, spring to summer.xlsx", "Letter_to_the_harbour_office_v3_final.docx", "Seed order 2027.pdf", "Water-butt-fitting-instructions.pdf", "Bus times.csv", "Notes on slate roofs.txt", "Ferry_booking_reference_HJ-0092.pdf", "Map licence.txt", "Shed plan (second attempt).pdf", "Bird list.xlsx"]):
+    (pdf if n.endswith("pdf") else text)(("Documents", "Society", n), n.split(".")[0], 2 + k * 6)
 print(sum(len(f) for _, _, f in os.walk(ROOT)), "files made")

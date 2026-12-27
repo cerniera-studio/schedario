@@ -26,7 +26,8 @@ object Reader {
         object : java.util.concurrent.LinkedBlockingDeque<Runnable>() { override fun offer(e: Runnable) = offerFirst(e) }) { Thread(it, "thumbs").apply { priority = Thread.MIN_PRIORITY + 1 } }
 
     val HOME: File get() = Environment.getExternalStorageDirectory()
-    fun title(path: String) = if (path == HOME.path) "Phone" else path.substringAfterLast('/')
+    fun title(path: String) = when (path) { HOME.path -> "Phone"; Pane.BIN -> "Bin"; Pane.TWINS -> "Copies"; else -> path.substringAfterLast('/') }
+    fun later(f: () -> Unit) = reading.execute(f)
 
     /** What is in [dir], unsorted; null when Android keeps it closed or it has gone. */
     fun list(dir: File, hidden: Boolean): List<Item>? = dir.listFiles()?.mapNotNull { f ->
@@ -52,7 +53,7 @@ object Reader {
         main.post { then(l) }
     }
 
-    // ---- The glimpse of what a drawer holds -------------------------------------------------------
+    // ---- The glimpse of what a folder holds, until the phone has been read -------------------------------------------------------
 
     private val glimpses = ConcurrentHashMap<String, Pair<Long, List<Item>>>()
 
@@ -137,8 +138,12 @@ object Words {
         }
     }
 
+    /** The order a folder is in, in words: "smallest first". */
+    fun order(l: Look) = when (l.by) { By.NAME -> if (l.up) "A to Z" else "Z to A"; By.SIZE -> if (l.up) "smallest first" else "largest first"; By.TYPE -> if (l.up) "by kind, A to Z" else "by kind, Z to A"; By.TAKEN -> if (l.up) "first taken first" else "last taken first"; By.DATE -> if (l.up) "oldest first" else "newest first" }
     fun count(n: Int, one: String) = "$n $one${if (n == 1) "" else "s"}"
+    fun kind(i: Item) = i.kind.let { k -> if (k == Kind.TEXT && Kind.ending(i.name) == "txt") "Text" else k.word }
+    fun moment(ms: Long) = if (ms <= 0) "Never" else day(ms) + java.time.Instant.ofEpochMilli(ms).atZone(java.time.ZoneId.systemDefault()).format(java.time.format.DateTimeFormatter.ofPattern(", HH:mm", java.util.Locale.UK))
     fun time(ms: Int): String { val s = ms / 1000; return if (s >= 3600) "%d:%02d:%02d".format(s / 3600, s / 60 % 60, s % 60) else "%d:%02d".format(s / 60, s % 60) }
 
-    fun under(i: Item) = if (i.dir) (if (i.count < 0) "Kept closed by Android" else "${count(i.count, "item")} · ${day(i.date)}") else "${size(i.size)} · ${day(i.date)}"
+    fun under(i: Item) = "${size(i.size)}, ${day(i.date)}"
 }

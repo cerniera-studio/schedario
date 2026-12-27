@@ -1,0 +1,94 @@
+package com.cerniera.schedario
+
+import org.junit.Assert.*
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
+import java.time.LocalDate
+import java.time.ZoneId
+
+class IndexTest {
+    @get:Rule val tmp = TemporaryFolder()
+    private lateinit var home: File; private lateinit var bin: File; private lateinit var hands: Hands
+    @Before fun up() { home = tmp.newFolder("home").canonicalFile; bin = File(home, ".Schedario/bin"); hands = Hands(bin) }
+    private fun put(p: String, body: ByteArray, date: Long = 1_000_000) = File(home, p).also { it.parentFile!!.mkdirs(); it.writeBytes(body); it.setLastModified(date) }
+    private fun put(p: String, n: Int, date: Long = 1_000_000) = put(p, ByteArray(n) { (it * 31 + p.hashCode()).toByte() }, date)
+    private fun snap() = Snap(home.path, Snap.walk(home, home.path, bin.path))
+    private fun at(p: String) = "${home.path}/$p"
+
+    @Test fun weighsEveryFolderAllTheWayDown() {
+        put("Trips/One/a.jpg", 5000, 3_000_000); put("Trips/b.jpg", 2000, 9_000_000); put("Trips/.c", 10, 99_000_000); put("Docs/n.txt", 7); put(".Schedario/bin/1/x.jpg", 9999)
+        val s = snap()
+        assertEquals(7010L, s.totals[at("Trips")]!!.size); assertEquals(3, s.totals[at("Trips")]!!.files); assertEquals(9_000_000L, s.totals[at("Trips")]!!.newest); assertEquals(5000L, s.totals[at("Trips/One")]!!.size)
+        assertEquals("the bin isn't counted", 7017L, s.totals[home.path]!!.size)
+        assertEquals(listOf("b.jpg", "a.jpg"), s.newest[at("Trips")]!!.map { it.name }); assertEquals(at("Trips"), s.top(at("Trips/One/a.jpg")))
+    }
+
+    @Test fun keepsUpWithAJobWithoutReadingItAllAgain() {
+        put("In/a.jpg", 5000); put("In/Sub/b.jpg", 100); File(home, "Out").mkdirs(); val s = snap()
+        val d = hands.move(listOf(File(home, "In/Sub"), File(home, "In/a.jpg")), File(home, "Out")); val t = s.after(d.steps, bin.path); val fresh = snap()
+        fun all(x: Snap) = x.all.map { it.path to it.size }.toSet()
+        assertEquals(all(fresh), all(t)); assertEquals(5100L, t.totals[at("Out")]!!.size); assertNull(t.totals[at("In")])
+        val b = hands.bin(listOf(File(home, "Out/a.jpg"))); assertEquals(all(snap()), all(t.after(b.steps, bin.path)))
+        hands.undo(b); assertEquals(all(snap()), all(t.after(b.steps, bin.path).after(b.steps.map { (x, y) -> y to x }, bin.path)))
+    }
+
+    @Test fun findsCopiesByWhatTheyHoldNotWhatTheyAreCalled() {
+        val body = ByteArray(300_000) { (it % 251).toByte() }; val near = body.clone().also { it[150_000] = 9 }
+        put("Pictures/Harbour.jpg", body, 5000); put("Download/IMG_1.jpg", body, 2000); put("Download/near.jpg", near, 1000); put("Download/other.jpg", 300_000); put("Android/media/x.jpg", body); put("Pictures/.hid.jpg", body); put("a.txt", 10); put("b.txt", 10)
+        var read = 0; val t = Twins(); val s = snap(); fun look(most: Long = Long.MAX_VALUE) = t.find(s, most, { read++; hands.print(it) })
+        assertEquals("too large for now", emptyList<Any>(), look(1000)); assertEquals("the near one is among them until it's read", 2, t.waiting); assertEquals(0, read)
+        assertEquals(listOf(listOf("IMG_1.jpg", "Harbour.jpg")), look().map { g -> g.map { it.name } }); assertEquals(3, read); look(); assertEquals("read once", 3, read)
+        assertEquals("remembered", 1, Twins(HashMap(t.kept)).find(s, 0, { throw AssertionError() }).size)
+    }
+
+    @Test fun aCopyIsBinnedOnlyWhileItsKeeperStillMatches() {
+        val a = put("a.jpg", 5000); val same = File(home, "b.jpg").also { a.copyTo(it) }; val changed = File(home, "c.jpg").also { a.copyTo(it); it.appendText("x") }
+        val d = hands.binCopies(listOf(a to same, a to changed)); assertFalse(same.exists()); assertTrue(changed.exists()); assertTrue(a.exists()); assertNotNull(d.problem)
+        assertNull(hands.undo(d)); assertTrue(same.exists())
+        assertFalse("never against itself", hands.same(a, a)); a.delete(); hands.binCopies(listOf(a to same)); assertTrue("no keeper, nothing goes", same.exists())
+    }
+
+    @Test fun hidingIsADotAndComesBack() {
+        val a = put("P/a.jpg", 10); put("P/.b.jpg", 4); val b = put("P/b.jpg", 5)
+        val d = hands.hide(listOf(a, b)); assertEquals(listOf(".a.jpg", ".b (2).jpg"), d.steps.map { it.second.name }); assertNull(hands.undo(d)); assertTrue(a.exists() && b.exists())
+        val h = hands.hide(listOf(a)).steps[0].second; hands.show(listOf(h)); assertTrue(a.exists())
+    }
+
+    @Test fun aNewFileIsMadeAndOnlyUndoneWhileEmpty() {
+        val d = hands.note(home, "Ideas"); val f = File(home, "Ideas.txt"); assertTrue(f.isFile); assertNotNull(hands.note(home, "Ideas").problem); assertNotNull(hands.note(home, "a/b").problem)
+        f.writeText("one"); assertNotNull(hands.undo(d)); assertTrue(f.exists()); f.writeText(""); assertNull(hands.undo(d)); assertFalse(f.exists()); assertEquals("list.csv", hands.note(home, "list.csv").steps[0].second.name)
+    }
+
+    @Test fun puttingBackSeveralCanBeUndone() {
+        val a = put("P/a.jpg", 10); val b = put("P/b.jpg", 5); hands.bin(listOf(a, b)); val d = hands.putBack(hands.binned()); assertTrue(a.exists() && b.exists()); assertNull(hands.undo(d)); assertFalse(a.exists()); assertEquals(2, hands.binned().size)
+    }
+
+    // ---- Search ----------------------------------------------------------------------------------------
+
+    private val z = ZoneId.of("Europe/London"); private val day = LocalDate.of(2026, 12, 27)
+    private fun l(p: String, mb: Double, ago: Int, dir: Boolean = false) = Leaf("/s/$p", (mb * 1e6).toLong(), day.minusDays(ago.toLong()).atTime(9, 0).atZone(z).toInstant().toEpochMilli(), dir, p.contains("/.") || p.startsWith("."))
+    private val phone = Snap("/s", listOf(l("DCIM/IMG_1.jpg", 6.0, 0), l("DCIM/IMG_2.jpg", 3.0, 1), l("DCIM/VID_1.mp4", 1800.0, 5), l("Movies/Harbour film.mp4", 900.0, 40), l("Download/Harbour plan.pdf", 1.0, 3), l("Download/.secret.pdf", 1.0, 2), l("Harbour", 0.0, 90, true)))
+    private fun ask(q: String, hidden: Boolean = false) = Seek(q, day, z).run(phone, hidden).map { it.name }
+
+    @Test fun readsPlainWords() {
+        assertEquals(listOf("VID_1.mp4"), ask("videos over 1 gb")); assertEquals(listOf("IMG_1.jpg"), ask("pictures over 5 MB this week")); assertEquals(listOf("IMG_1.jpg"), ask("photos from today"))
+        assertEquals(listOf("IMG_2.jpg"), ask("yesterday")); assertEquals(listOf("Harbour plan.pdf"), ask("pdf this week")); assertEquals(listOf("Harbour plan.pdf", "Harbour film.mp4", "Harbour"), ask("harbour")); assertEquals(listOf("Harbour film.mp4"), ask("harbour videos under 1.5gb"))
+        assertEquals(listOf("Harbour film.mp4"), ask("last month")); assertEquals(emptyList<String>(), ask("")); assertEquals(emptyList<String>(), ask("nothing like it"))
+        assertEquals(listOf(".secret.pdf"), ask("hidden pdf")); assertEquals(emptyList<String>(), ask("secret")); assertEquals(listOf(".secret.pdf"), ask("secret", true))
+        assertEquals("over 1 GB, videos", Seek("videos over 1 gb", day, z).says); assertEquals("named “harbour plan”", Seek("Harbour plan", day, z).says)
+    }
+
+    // ---- The lines --------------------------------------------------------------------------------------------
+
+    @Test fun aHeavierFolderAlwaysHangsDeeper() {
+        val b = listOf(0L, 10_000, 3_000_000, 118_000_000, 619_000_000, 9_600_000_000, 13_800_000_000, 35_700_000_000, 120_000_000_000); val w = b.map { Hang.weight(it, b.max()) }
+        assertEquals(w.sorted(), w); assertEquals(w.distinct(), w); assertEquals(1f, w.last(), 0f); assertEquals(0f, w[0], 0f)
+        for (cols in 1..3) { val (s, h) = Hang.place(w.shuffled(java.util.Random(4)), cols, 900f, 48f, 190f, 70f); assertTrue(h <= 900f); assertEquals(w.sorted(), w.shuffled(java.util.Random(4)).zip(s).sortedBy { it.second.sag }.map { it.first }) }
+        assertTrue("too many: it scrolls", Hang.place(List(40) { .5f }, 1, 900f, 48f, 190f, 70f).second > 900f)
+        assertEquals(0f, Hang.at(0f), 1e-6f); assertEquals(1f, Hang.at(.5f), 1e-6f); assertEquals(0f, Hang.at(1f), 1e-6f); assertEquals(1f, Hang.pluck(.3f, .3f), 1e-6f)
+    }
+    @Test fun aboutIsAbout() { assertEquals("2,800", Hang.about(2787)); assertEquals("14", Hang.about(14)); assertEquals("130", Hang.about(128)); assertEquals("100", Hang.about(99 + 1)) }
+}

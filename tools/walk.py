@@ -20,7 +20,7 @@ def state(wait=.8):
     for _ in range(6):
         try: return json.loads(sh("run-as", PKG, "cat", "files/layout.json"))
         except Exception: time.sleep(1)
-    say(False, "nothing recorded"); return {"panes": [{"path": "", "items": [], "cells": [], "box": [0, 0, 1, 1]}] * 2, "now": 0, "viewer": "", "note": "", "said": "", "chosen": 0, "mode": "", "parts": {}, "sheet": False}
+    say(False, "nothing recorded"); return {"panes": [{"path": "", "items": [], "cells": [], "box": [0, 0, 1, 1]}] * 2, "now": 0, "viewer": "", "note": "", "said": "", "chosen": 0, "mode": "", "sheet": False}
 def until(ok, t=10):
     end = time.time() + t; s = state(.5)
     while not ok(s) and time.time() < end: s = state(.6)
@@ -74,11 +74,11 @@ def up(): return PKG in "".join(l for l in sh("dumpsys", "activity", "activities
 
 def renamed(sc, n):
     """A new name, typed with the keyboard up and saved, then undone."""
-    shape(*sc, 0); s = go("--es", "right", "Download", "--ei", "now", "1"); s = until(lambda s: s["panes"][1]["cells"]); hold(cell(s, "Route.gpx", 1)); until(lambda s: s["chosen"]); words("Rename"); time.sleep(5); shot(f"12-{n}-rename")
+    shape(*sc, 0); s = go("--es", "right", "Download", "--ei", "now", "1"); s = until(lambda s: s["panes"][1]["cells"]); hold(cell(s, "Route.gpx", 1)); until(lambda s: s["chosen"]); words("Details"); words("Rename"); time.sleep(5); shot(f"12-{n}-rename")
     sh("input", "text", "Walk"); time.sleep(1); words("Save"); s = until(lambda s: "Walk" in s["said"]); say(there("Download/Walk.gpx") and not there("Download/Route.gpx"), f"Renamed with the keyboard up, {n}: {s['said']}")
     act("Undo"); until(lambda s: "back" in s["said"].lower()); say(there("Download/Route.gpx"), f"Undo gives the old name back, {n}")
 
-COVER = ("823x1920", 320); MAIN = ("1503x1568", 280)
+GEAR = "How it works, finish and light"; COVER = ("823x1920", 320); MAIN = ("1503x1568", 280)
 sh("settings", "put", "system", "accelerometer_rotation", "0"); sh("settings", "put", "global", "hide_error_dialogs", "1")
 subprocess.run(["adb", "install", "-r", glob.glob("*.apk")[0] if not A16 else glob.glob("a16-apk/*.apk")[0]], check=True)
 sh("logcat", "-b", "all", "-c"); shape(*COVER, 0)
@@ -89,7 +89,7 @@ if not A16:
 
 sh("appops", "set", "--uid", PKG, "MANAGE_EXTERNAL_STORAGE", "allow")
 subprocess.run("adb push -a samples/. /sdcard/", shell=True, check=True, stdout=subprocess.DEVNULL); time.sleep(1)
-sh("mkdir -p '/sdcard/Trips/Islands' '/sdcard/Trips/Mountains'")
+sh("mkdir -p '/sdcard/Trips/Islands' '/sdcard/Trips/Mountains'; dd if=/dev/zero of='/sdcard/Movies/Island film.mkv' bs=1M count=420; dd if=/dev/zero of='/sdcard/Music/Winter set.flac' bs=1M count=90; dd if=/dev/zero of='/sdcard/Recordings/Meeting.wav' bs=1M count=24; touch -d '2026-12-01 10:00:00' '/sdcard/Movies/Island film.mkv' '/sdcard/Music/Winter set.flac'")
 
 # Before the main screen is ever shown: once it has been, this emulator's own taskbar flickers and restarts its
 # keyboard for good (Android 13 only). The main screen's renaming is checked on Android 16
@@ -99,15 +99,15 @@ renamed(COVER, "cover")
 for n, sc in (("cover", COVER), ("main", MAIN)):
     shape(*sc, 0); go("--es", "right", "Pictures/Coast", "--ei", "now", "1")
     s = until(lambda s: s["panes"][1]["cells"]); alive(); tap(cell(s, (s["panes"][1]["items"] + ["", ""])[1], 1)); s = until(lambda s: s["viewer"]); v = s["viewer"]; shot(f"viewer-{n}"); back(); s = until(lambda s: not s["viewer"]); say(bool(v) and not s["viewer"] and up(), f"Back closes the viewer, {n}")
-    words("Settings and finish"); s = until(lambda s: s["sheet"]); o = s["sheet"]; shot(f"settings-{n}"); back(); s = until(lambda s: not s["sheet"]); say(o and not s["sheet"] and up(), f"Back closes Settings, {n}")
+    words(GEAR); s = until(lambda s: s["sheet"]); o = s["sheet"]; shot(f"settings-{n}"); back(); s = until(lambda s: not s["sheet"]); say(o and not s["sheet"] and up(), f"Back closes Settings, {n}")
     back(); s = state(); say(s["panes"][1]["path"] == "/Pictures" and up(), f"Back climbs a folder, {n}: {s['panes'][1]['path']}")
     back(); s = state(); say(s["panes"][1]["path"] == "" and up(), f"Back reaches Phone, {n}"); back(); time.sleep(1); say(not up(), f"Back from Phone leaves, {n}")
 
 if A16:
-    renamed(MAIN, "main"); shape(*MAIN, 1); s = go("--es", "left", "Trips", "--es", "right", "Download"); shot("main-turned"); say(s["mode"] == "STACK", f"Main turned: a pane above and one below the crease ({s['mode']}, rotation {s['rotation']})")
+    renamed(MAIN, "main"); shape(*MAIN, 1); s = go("--es", "left", "home", "--es", "right", "Download"); shot("main-turned"); say(s["mode"] == "STACK", f"Main turned: a pane above and one below the crease ({s['mode']}, rotation {s['rotation']})")
 if not A16:
     # ---- The swipe between panes, from the middle of the list -------------------------------------------
-    shape(*COVER, 0); s = go("--es", "left", "Download", "--es", "right", "home", "--ei", "now", "1"); shot("02-cover-phone"); w, h = s["view"]
+    shape(*COVER, 0); s = go("--es", "left", "Download", "--es", "right", "home", "--ei", "now", "1"); s = until(lambda s: s.get("read"), 40); time.sleep(2); shot("02-cover-phone"); w, h = s["view"]
     say(s["mode"] == "ONE" and s["now"] == 1, "Cover: one pane, the right one first")
     # One stroke on the phone itself, pictured on the way: a pause before moving would be a hold
     sh(f"input swipe {int(w * .3)} {h // 2} {int(w * .9)} {h // 2} 3000 & sleep 2.2; screencap -p /data/local/tmp/mid.png; wait")
@@ -115,9 +115,40 @@ if not A16:
     sh("input", "swipe", *map(str, (int(w * .85), h // 2, int(w * .2), h // 2, 140))); s = until(lambda s: s["now"] == 1); say(s["now"] == 1, "Cover: a flick left goes back")
     sh("input", "swipe", *map(str, (w // 2, int(h * .7), w // 2, int(h * .4), 300))); s = state(); say(s["now"] == 1, "Cover: scrolling up and down leaves the pane alone")
 
+    # ---- A line: tapped, pushed back, pulled out --------------------------------------------------------------
+    s = go("--es", "right", "home", "--ei", "now", "1"); s = until(lambda s: s["panes"][1]["cells"]); say(s["panes"][1]["way"] == "LINES" and "Download" in s["panes"][1]["items"], "Phone: every folder is a line")
+    tap(cell(s, "Download", 1)); s = until(lambda s: s["panes"][1]["path"] == "/Download" and s["panes"][1]["cells"]); shot("02b-cover-opened"); say(s["panes"][1]["path"] == "/Download" and len(s["panes"][1]["cells"]) > 2, "A tap draws the line out and what it holds")
+    b = s["panes"][1]["list"]; sh("input", "swipe", *map(str, (w // 2, b[3] + 24, w // 2, b[3] - 420, 260))); s = until(lambda s: s["panes"][1]["path"] == "" and not s["panes"][1]["open"]); say(s["panes"][1]["path"] == "", "Pushed back up, it shuts")
+    s = until(lambda s: "Music" in [c["name"] for c in s["panes"][1]["cells"]]); x, y = cell(s, "Pictures", 1)
+    sh(f"input swipe {x} {y} {x} {min(h - 60, y + 500)} 1500 & sleep 1.1; screencap -p /data/local/tmp/mid.png; wait"); subprocess.run(["adb", "pull", "/data/local/tmp/mid.png", "shot-02c-cover-pulling.png"], stdout=subprocess.DEVNULL)
+    s = until(lambda s: s["panes"][1]["path"] == "/Pictures"); say(s["panes"][1]["path"] == "/Pictures", "Pulled down with a finger, it opens"); back(); s = state(1.5); shot("02d-cover-shut-again"); say(s["panes"][1]["path"] == "" and up(), "Back shuts it")
+
+    # ---- Finding -----------------------------------------------------------------------------------------------
+    s = go("--es", "left", "home", "--es", "right", "home", "--ei", "now", "1"); until(lambda s: s.get("read"), 40); words("Search"); time.sleep(2); shot("02e-search-empty"); sh("input", "text", "pdf%sover%s0"); s = until(lambda s: s["panes"][1]["items"], 15); time.sleep(1); shot("02f-search"); got = s["panes"][1]["items"]; say(len(got) > 5 and all(n.endswith(".pdf") for n in got), f"Search in plain words finds the PDFs: {len(got)}")
+    back(); back(); s = state(); say(s["panes"][1]["way"] == "LINES" and up(), "Back closes search")
+
+    # ---- Its own order in each panel -----------------------------------------------------------------------------
+    s = go("--es", "left", "Pictures/Coast", "--es", "right", "Pictures/Coast", "--ei", "now", "0"); shape(*MAIN, 0); s = go("--es", "left", "Pictures/Coast", "--es", "right", "Pictures/Coast", "--ei", "now", "0", "--es", "open", "sort"); time.sleep(1); shot("04b-main-sort"); words("Size"); back(); s = go("--ei", "now", "1", "--es", "open", "sort"); time.sleep(1); words("Name"); back(); s = until(lambda s: not s["sheet"]); a, b = s["panes"]; shot("04c-main-two-orders")
+    say(a["path"] == b["path"] == "/Pictures/Coast" and a["by"] == "SIZE" and b["by"] == "NAME" and a["items"] != b["items"], f"One folder, two orders: {a['by']} and {b['by']}")
+
+    # ---- New, hidden, copies, the bin -------------------------------------------------------------------------------
+    s = go("--es", "left", "home", "--es", "right", "Trips", "--ei", "now", "1"); words("New folder or file"); time.sleep(3); shot("04d-new"); sh("input", "text", "Lakes"); time.sleep(1); words("Make it"); until(lambda s: "made" in s["said"]); say(there("Trips/Lakes"), "A new folder where he is")
+    words("New folder or file"); time.sleep(2); words("Text file"); sh("input", "text", "Ideas"); time.sleep(1); words("Make it"); s = until(lambda s: "Ideas" in s["said"]); say(there("Trips/Ideas.txt"), f"A new text file: {s['said']}")
+    s = until(lambda s: "Ideas.txt" in [c["name"] for c in s["panes"][1]["cells"]]); hold(cell(s, "Ideas.txt", 1)); until(lambda s: s["chosen"]); words("Hide"); s = until(lambda s: "hidden" in s["said"]); say(there("Trips/.Ideas.txt") and "Ideas.txt" not in s["panes"][1]["items"], f"Hidden: {s['said']}"); shot("04e-hidden")
+    act("Undo"); until(lambda s: "back" in s["said"].lower()); say(there("Trips/Ideas.txt"), "Undo shows it again")
+    s = go("--es", "left", "home", "--es", "right", "copies", "--ei", "now", "1"); s = until(lambda s: s.get("copies", 0) >= 3, 60); time.sleep(1.5); s = state(); shot("04f-copies"); say(s["copies"] == 3, f"Copies found by what's in them, whatever they're called: {s['copies']}")
+    k = [w for w in s["says"] if w.startswith("Bin 3")]; words(k[0]) if k else say(False, f"no way to bin the copies: {list(s['says'])}"); s = until(lambda s: "in the bin" in s["said"], 20); say(there("Pictures/Coast/Harbour.jpg") and not there("Download/IMG-0412.jpg") and there("Download/Wallpaper pack.zip") != there("Documents/House/wallpaper_pack_final.zip"), f"One of each is kept: {s['said']}")
+    s = go("--es", "left", "home", "--es", "right", "bin", "--ei", "now", "1"); s = until(lambda s: s["panes"][1]["cells"]); shot("04g-bin"); say(len(s["panes"][1]["items"]) == 3, f"The bin shows what's in it: {s['panes'][1]['items']}"); tap(cell(s, "IMG-0412.jpg", 1)); until(lambda s: s["chosen"]); shot("04h-bin-chosen"); words("Put back where it was"); until(lambda s: "back in" in s["said"]); say(there("Download/IMG-0412.jpg"), "Put back where it was")
+    s = until(lambda s: len(s["panes"][1]["items"]) == 2 and not s["note"], 25); k = [w for w in s["says"] if w.startswith("Empty the bin")]; words(k[0]) if k else say(False, "no Empty the bin"); time.sleep(1); shot("04i-empty-sure"); words("Delete"); s = until(lambda s: not s["panes"][1]["items"]); shot("04j-bin-empty"); say(not s["panes"][1]["items"], f"Emptied, after being asked: {s['said']}")
+
+    # ---- Columns, with names that can be read ---------------------------------------------------------------------------
+    for k in (1, 2, 3, 4, 5, 6): go("--es", "left", "home", "--es", "right", "Documents/Society", "--ei", "now", "1", "--ei", "cols", str(k), stop=k == 1); time.sleep(1.5); shot(f"04k-columns-{k}")
+    go("--es", "right", "home", "--ei", "cols", "3", stop=False); time.sleep(1.5); s = state(); shot("04l-phone-three"); say(s["panes"][1]["cols"] == 3, f"Phone in three columns on the main screen: {s['panes'][1]['cols']}"); go("--es", "right", "home", "--ei", "cols", "1", stop=False)
+    s = go("--es", "left", "home", "--es", "right", "Documents/Society", "--ei", "now", "1", "--ei", "cols", "1"); hold(cell(s, "Seed order 2027.pdf", 1)); until(lambda s: s["chosen"]); words("Details"); time.sleep(1); shot("04m-details"); back(); words("Move to a folder"); time.sleep(1); shot("04n-where"); back(); words("Choose all"); s = until(lambda s: s["chosen"] == 12); say(s["chosen"] == 12, f"All: {s['chosen']} chosen"); shot("04o-all"); shape(*COVER, 0)
+
     # ---- Pictures swipe in the folder's order, whatever it is -----------------------------------------------
     for by in ("Name", "Size", "Date"):
-        go("--es", "right", "Pictures/Coast", "--ei", "now", "1", "--es", "open", "view"); time.sleep(1)
+        go("--es", "right", "Pictures/Coast", "--ei", "now", "1", "--es", "open", "sort"); time.sleep(1)
         if by == "Size": shot("05-view")
         words(by); back(); s = until(lambda s: not s["sheet"] and s["panes"][1]["cells"]); want = s["panes"][1]["items"]; got = []
         tap(cell(s, want[0], 1)); s = until(lambda s: s["viewer"]); got.append(s["viewer"])
@@ -143,11 +174,18 @@ if not A16:
     for k in range(1, 11): finger("MOVE", a[0] + (b[0] - a[0]) * k / 10, a[1] + (b[1] - a[1]) * k / 10)
     finger("UP", *b); until(lambda s: "moved" in s["said"]); act("Copy instead"); s = until(lambda s: "copied" in s["said"]); say(there(f"Trips/Islands/{n}") and there(f"Download/{n}"), f"Copy instead keeps both: {s['said']}")
 
+    # ---- From a folder to a line on the other side, and into the bin's own line -------------------------------------------
+    s = go("--es", "left", "home", "--es", "right", "Download", "--ei", "now", "1"); s = until(lambda s: s["panes"][1]["cells"] and s["panes"][0]["cells"]); n = "Boiler manual.pdf"
+    for to, there_now in (("Trips", "Trips/" + n), ("Bin", None)):
+        s = until(lambda s: n in [c["name"] for c in s["panes"][1]["cells"]] and to in [c["name"] for c in s["panes"][0]["cells"]]); a = cell(s, n, 1); b = cell(s, to, 0); finger("DOWN", *a); time.sleep(.9)
+        for k in range(1, 11): finger("MOVE", a[0] + (b[0] - a[0]) * k / 10, a[1] + (b[1] - a[1]) * k / 10)
+        time.sleep(.35); shot(f"10b-carrying-to-{to.lower()}"); finger("UP", *b); s = until(lambda s: ("moved" if there_now else "in the bin") in s["said"]); say(not there(f"Download/{n}") and (there_now is None or there(there_now)), f"Let go on {to}'s line: {s['said']}"); act("Undo"); until(lambda s: "back" in s["said"].lower()); say(there(f"Download/{n}"), f"And back from {to}")
+
     # ---- Choosing, the bin, and back ---------------------------------------------------------------------------------------
     s = state(); hold(cell(s, "Packing list.txt", 1)); s = until(lambda s: s["chosen"]); tap(cell(s, "Route.gpx", 1)); s = until(lambda s: s["chosen"] == 2); shot("11-main-chosen"); say(s["chosen"] == 2, f"Held then tapped: {s['chosen']} chosen")
     words("Move to the bin"); s = until(lambda s: "bin" in s["said"]); say(not there("Download/Route.gpx") and not there("Download/Packing list.txt"), f"Binned: {s['said']}")
     act("Undo"); until(lambda s: "back" in s["said"].lower()); say(there("Download/Route.gpx") and there("Download/Packing list.txt"), "Undo brings both out of the bin")
-    shape(*COVER, 1); s = go("--es", "right", "Download", "--ei", "now", "1"); s = until(lambda s: s["panes"][1]["cells"]); hold(cell(s, "Route.gpx", 1)); until(lambda s: s["chosen"]); words("Rename"); time.sleep(2); shot("12-cover-turned-rename"); shape(*MAIN, 0)
+    shape(*COVER, 1); s = go("--es", "right", "Download", "--ei", "now", "1"); s = until(lambda s: s["panes"][1]["cells"]); hold(cell(s, "Route.gpx", 1)); until(lambda s: s["chosen"]); words("Details"); words("Rename"); time.sleep(2); shot("12-cover-turned-rename"); shape(*MAIN, 0)
 
     # ---- The phone's own folders stay put -------------------------------------------------------------------------------------
     s = go("--es", "left", "Trips", "--es", "right", "home", "--ei", "now", "1"); s = until(lambda s: s["panes"][1]["cells"]); hold(cell(s, "DCIM", 1)); s = until(lambda s: s["chosen"]); shot("12-main-own-folder"); words("Move to the bin"); s = until(lambda s: "own" in s["said"]); say(there("DCIM/Camera") and "own" in s["said"], f"DCIM can't be binned: {s['said']}")
@@ -164,7 +202,7 @@ if not A16:
     for n, sc, t, want in (("cover", COVER, 0, "ONE"), ("cover-turned", COVER, 1, "ONE"), ("main", MAIN, 0, "SIDE"), ("main-turned", MAIN, 1, "STACK")):
         shape(*sc, t)
         for tag, l, r in (("phone", "Pictures/Coast", "home"), ("files", "Trips", "Download"), ("pictures", "home", "Pictures/Coast")):
-            s = go("--es", "left", l, "--es", "right", r, "--ei", "now", "1"); s = until(lambda s: s["panes"][1]["cells"]); time.sleep(1.2); shot(f"shape-{n}-{tag}"); vw, vh = s["view"]; dn = s["density"]
+            s = go("--es", "left", l, "--es", "right", r, "--ei", "now", "1"); s = until(lambda s: s["panes"][1]["cells"] and s.get("read"), 30); time.sleep(1.8); s = state(); shot(f"shape-{n}-{tag}"); vw, vh = s["view"]; dn = s["density"]
             p = s["panes"][1]; b = p["box"]; wrong = []
             if str(s["rotation"]) != str(t): print(f"::warning::{n}, {tag}: this emulator would not turn, so it was not checked here", flush=True); log.write(f"warning {n} {tag} not turned\n"); continue
             if s["mode"] != want: wrong.append(f"laid out as {s['mode']}, not {want}")
@@ -173,13 +211,14 @@ if not A16:
                 if x[0] < 0 or x[2] > vw: wrong.append(f"{c['name']} runs off the side")
                 if (x[2] - x[0]) < 60 * dn or (x[3] - x[1]) < 44 * dn: wrong.append(f"{c['name']} is too small to tap")
             first = p["cells"][0]["box"] if p["cells"] else [0, 0, 0, 0]
-            if first[1] < b[1] + p["top"] - 2: wrong.append("the first row starts under the title")
-            whole = sum(1 for c in p["cells"] if c["box"][3] <= b[3] - p["foot"] + 2)
+            if p["open"] and first[1] < p["list"][1] - 2: wrong.append("the first row starts under the title")
+            whole = sum(1 for c in p["cells"] if c["box"][3] <= p["list"][3] + 2)
             if whole < 1: wrong.append("no whole item in view at rest")
+            if s["small"]: wrong.append(f"under 48 dp: {s['small']}")
             say(not wrong, f"{n}, {tag}: " + ("; ".join(wrong) if wrong else f"{s['mode']}, {whole} whole items in view of {len(p['items'])}"))
-        if n in ("cover-turned", "main-turned"): words("Settings and finish"); time.sleep(1); shot(f"shape-{n}-settings"); back()
+        if n in ("cover-turned", "main-turned"): words(GEAR); time.sleep(1); shot(f"shape-{n}-settings"); back()
     shape(*COVER, 1); go("--ez", "split", "true", "--es", "left", "Download", "--es", "right", "home"); shot("shape-cover-turned-both"); go("--ez", "split", "false")
-    for f in ("AVORIO", "OTTONE", "VETRO", "VISCONTI"):
+    for f in ("AVORIO", "SMOKED", "VETRO", "VISCONTI"):
         for g in ("day", "night"): shape(*COVER, 0); go("--es", "front", f, "--es", "ground", g, "--es", "right", "home", "--ei", "now", "1"); time.sleep(1); shot(f"finish-{f.lower()}-{g}")
         shape(*MAIN, 0); go("--es", "front", f, "--es", "ground", "", "--es", "left", "Pictures", "--es", "right", "home"); time.sleep(1); shot(f"finish-{f.lower()}-main")
     go("--es", "front", "", "--es", "ground", "")

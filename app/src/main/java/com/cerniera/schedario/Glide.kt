@@ -23,13 +23,14 @@ class Glide(private val from: Float, val to: Float, speed: Float) {
         const val RATE = 17f
 
         /**
-         * Which way a released swipe goes: a flick, wherever the finger was heading; a held one, the
-         * nearer side. [flick] is the speed that counts as one, in px a second.
+         * Which way a released swipe goes: a flick, wherever the finger was heading; a held one, on
+         * past a third of the way. [flick] is the speed that counts as one, in px a second.
          */
-        fun onward(moved: Float, width: Float, speed: Float, flick: Float) = when {
+        fun onward(moved: Float, width: Float, speed: Float, flick: Float, there: Boolean = false) = when {
             speed > flick -> true
             speed < -flick -> false
-            else -> moved > width / 2f
+            // A third of the way is enough of a hint, whichever side it set out from
+            else -> moved > width * if (there) .67f else .33f
         }
 
         /** The soft give past the last pane: less and less for the same pull. */

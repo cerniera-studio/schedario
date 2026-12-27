@@ -35,27 +35,38 @@ class OrderTest {
         assertEquals(listOf("a.jpg", "b.jpg", "c.jpg"), names(l))
     }
 
-    @Test fun eachFolderKeepsItsOwnLook() {
-        val m = mutableMapOf<String, String>(); val k = Looks { m[it] }
-        assertNull(k.of("/s/Pictures"))
-        m["/s/Pictures"] = Look(By.NAME, true, Show.GRID).save(false)
-        assertEquals(By.NAME, k.of("/s/Pictures")!!.by); assertNull(k.of("/s/Pictures/Trip")); assertNull(k.of("/s/Documents"))
-        m["/s/Pictures"] = Look(By.SIZE).save(true)
-        assertEquals(By.SIZE, k.of("/s/Pictures/Trip/Day 1")!!.by)
-        m[Looks.EVERY] = Look(By.TYPE).save(false); assertEquals(By.TYPE, k.of("/s/Documents")!!.by); assertEquals(By.SIZE, k.of("/s/Pictures")!!.by)
+    @Test fun eachPanelAndFolderKeepsItsOwnLook() {
+        val m = mutableMapOf<String, String>(); val k = Looks("/s") { m[it] }
+        assertNull(k.of(0, "/s/Pictures"))
+        m[Looks.key(0, "/s/Pictures")] = Look(By.SIZE, true).save(false); m[Looks.key(1, "/s/Pictures")] = Look(By.DATE, false, 4).save(false)
+        assertEquals(Look(By.SIZE, true), k.of(0, "/s/Pictures")); assertEquals(Look(By.DATE, false, 4), k.of(1, "/s/Pictures")); assertNull(k.of(0, "/s/Pictures/Trip"))
+        m[Looks.key(0, "/s/Pictures")] = Look(By.NAME, true, 5).save(true)
+        assertEquals(5, k.of(0, "/s/Pictures/Trip/Day 1")!!.cols); assertNull(k.of(1, "/s/Pictures/Trip"))
+        m[Looks.key(0, "/s")] = Look(By.TYPE, true, 2).save(true); assertEquals(Look(By.TYPE, true, 0), k.of(0, "/s/Documents"))
     }
 
-    @Test fun guesses() {
-        assertEquals(Show.GRID, Look.guess(listOf(f("a.jpg"), f("b.mp4"), f("c.txt"))).show)
-        assertEquals(Show.LIST, Look.guess(listOf(f("a.pdf"), f("b.jpg"))).show)
-        assertEquals(Show.GRID, Look.guess(listOf(f("In", dir = true))).show)
+    /** What he set in build 14 still stands, in both panels, until he changes it in one. */
+    @Test fun oldLooksAreStillRead() {
+        val m = mutableMapOf("/s/Pictures" to "NAME,up,LIST,1,here", "/s/Trips" to "SIZE,down,GRID,2,deep"); val k = Looks("/s") { m[it] }
+        assertEquals(Look(By.NAME, true, 1), k.of(0, "/s/Pictures")); assertEquals(Look(By.NAME, true, 1), k.of(1, "/s/Pictures")); assertEquals(Look(By.SIZE, false, 0), k.of(1, "/s/Trips/One"))
+        m[Looks.key(1, "/s/Pictures")] = Look(By.DATE).save(false); assertEquals(By.DATE, k.of(1, "/s/Pictures")!!.by); assertEquals(By.NAME, k.of(0, "/s/Pictures")!!.by)
+        assertNull(Look.read("rubbish")); assertNull(Look.read("NAME,up,x,here"))
+    }
+
+    @Test fun columns() {
+        assertEquals(3, Look.cols(Look(), listOf(f("a.jpg"), f("b.mp4"), f("c.txt")))); assertEquals(1, Look.cols(Look(), listOf(f("a.pdf"), f("b.jpg")))); assertEquals(6, Look.cols(Look(cols = 6), listOf(f("a.pdf"))))
+    }
+
+    @Test fun foldersGoByWhatTheyWeighAndWhenAnythingInThemChanged() {
+        val l = listOf(Item("/s/A", "A", true, 50, 900, newest = 10), Item("/s/B", "B", true, 500, 5, newest = 700), Item("/s/C", "C", true, 5, 1, newest = 300))
+        assertEquals(listOf("B", "A", "C"), names(Order.sort(l, Look(By.SIZE)))); assertEquals(listOf("B", "C", "A"), names(Order.sort(l, Look(By.DATE))))
     }
 
     @Test fun glide() {
         val g = Glide(100f, 400f, 2000f)
         assertEquals(100f, g.at(0f), 0.01f); assertEquals(400f, g.at(1f), 0.5f); assertTrue(g.done(0.6f))
         val start = (g.at(0.001f) - g.at(0f)) / 0.001f; assertEquals(2000f, start, 60f)
-        assertTrue(Glide.onward(40f, 400f, 500f, 360f)); assertFalse(Glide.onward(300f, 400f, -500f, 360f)); assertTrue(Glide.onward(210f, 400f, 0f, 360f)); assertFalse(Glide.onward(190f, 400f, 0f, 360f))
+        assertTrue(Glide.onward(40f, 400f, 500f, 360f)); assertFalse(Glide.onward(300f, 400f, -500f, 360f)); assertTrue(Glide.onward(140f, 400f, 0f, 360f)); assertFalse(Glide.onward(120f, 400f, 0f, 360f)); assertTrue(Glide.onward(280f, 400f, 0f, 360f, true)); assertFalse(Glide.onward(260f, 400f, 0f, 360f, true))
         assertTrue(Glide.give(100f, 400f) in 1f..60f)
     }
 

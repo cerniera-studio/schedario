@@ -238,7 +238,11 @@ class MainActivity : Activity(), Pane.Host, Panes.Calls, Viewer.Calls {
 
     private class Note(val words: String, val acts: List<Pair<String, () -> Unit>>)
     private var note: Note? = null
-    private val fade = Runnable { note = null; bars() }
+    /** The message goes by itself; what's below it is left exactly as it is, so a tap on it is never lost. */
+    private val fade = Runnable {
+        note = null; val low = panes?.low; val row = low?.findViewWithTag<View>("note")
+        if (row != null) { (row.parent as android.view.ViewGroup).removeView(row); if (chosen.isEmpty()) low.removeAllViews(); panes?.requestLayout(); record() }
+    }
 
     private fun say(words: String, vararg acts: Pair<String, () -> Unit>, stay: Long = if (acts.isEmpty()) 3600L else 10000L) {
         // Longer for anyone who has asked Android for more time to read
@@ -253,7 +257,7 @@ class MainActivity : Activity(), Pane.Host, Panes.Calls, Viewer.Calls {
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; clipChildren = false }
         note?.let { n ->
             col.addView(LinearLayout(this).apply {
-                gravity = Gravity.CENTER_VERTICAL; background = rounded(Kit.INK, px(26).toFloat()); setPadding(px(20), 0, px(8), 0); minimumHeight = px(52); elevation = px(6).toFloat()
+                tag = "note"; gravity = Gravity.CENTER_VERTICAL; background = rounded(Kit.INK, px(26).toFloat()); setPadding(px(20), 0, px(8), 0); minimumHeight = px(52); elevation = px(6).toFloat()
                 addView(text(n.words, 15f, Kit.GROUND, 500).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END; accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE; setPadding(0, px(8), 0, px(8)) }, LinearLayout.LayoutParams(0, -2, 1f))
                 n.acts.forEach { (w, f) -> addView(text(w, 15f, if (Kit.dark) 0xFF745829.toInt() else 0xFFE2C48E.toInt(), 600).apply { gravity = Gravity.CENTER; setPadding(px(12), 0, px(12), 0); tag = "act"; isClickable = true; isFocusable = true; setOnClickListener { performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK); note = null; bars(); f() } }, LinearLayout.LayoutParams(-2, px(48))) }
             }, LinearLayout.LayoutParams(-1, -2).apply { if (chosen.isNotEmpty()) bottomMargin = px(8) else if (p.mode == Panes.Mode.ONE && !p.short) bottomMargin = px(66) })
@@ -386,8 +390,21 @@ class MainActivity : Activity(), Pane.Host, Panes.Calls, Viewer.Calls {
 
     /** A name, asked for. What's wrong with one is said beside it, not after. */
     private fun ask(title: String, now: String, button: String, act: (String) -> Unit) {
-        val f = field("Name", now); val bad = text("", 14f, Kit.ROSSO)
-        open(title, button to { s -> val w = hands.wrong(f.text.toString().trim()); if (w != null) { bad.text = w } else { s.dismiss(); act(f.text.toString()) } }) { s -> s.body.addView(f, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(8) }); s.body.addView(bad, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(10) }) }
+        val f = field("Name", now); val bad = text("", 14f, Kit.ROSSO).apply { visibility = View.GONE }
+        open(title, button to { s -> val w = hands.wrong(f.text.toString().trim()); if (w != null) { bad.text = w; bad.visibility = View.VISIBLE } else { s.dismiss(); act(f.text.toString()) } }) { s -> s.body.addView(f, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(8) }); s.body.addView(bad, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(10) })
+            // The sheet stands on the keyboard, never behind it, and draws its foot in to fit the turned cover
+            s.body.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+                override fun onViewAttachedToWindow(v: View) {
+                    val panel = s.body.parent.parent as View
+                    fun stand(i: android.view.WindowInsets?) {
+                        val up = i?.getInsets(android.view.WindowInsets.Type.ime())?.bottom ?: 0; val at = panel.layoutParams as FrameLayout.LayoutParams
+                        s.body.setPadding(0, 0, 0, px(if (up > 0) 14 else 28)); if (at.bottomMargin != up) { at.bottomMargin = up; panel.layoutParams = at }
+                    }
+                    panel.setOnApplyWindowInsetsListener { p, i -> p.post { stand(i) }; i }; stand(panel.rootWindowInsets); panel.requestApplyInsets()
+                }
+                override fun onViewDetachedFromWindow(v: View) {}
+            })
+        }
         f.requestFocus(); val end = Kind.ending(now).let { if (it.isEmpty()) now.length else now.length - it.length - 1 }
         runCatching { f.setSelection(0, end) }; f.postDelayed({ getSystemService(InputMethodManager::class.java).showSoftInput(f, 0) }, Kit.GLIDE)
     }

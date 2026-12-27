@@ -20,7 +20,7 @@ def state(wait=.8):
     for _ in range(6):
         try: return json.loads(sh("run-as", PKG, "cat", "files/layout.json"))
         except Exception: time.sleep(1)
-    say(False, "nothing recorded"); return {"panes": [{"path": "", "items": [], "cells": [], "box": [0, 0, 1, 1]}] * 2, "now": 0, "viewer": "", "note": "", "chosen": 0, "mode": "", "parts": {}, "sheet": False}
+    say(False, "nothing recorded"); return {"panes": [{"path": "", "items": [], "cells": [], "box": [0, 0, 1, 1]}] * 2, "now": 0, "viewer": "", "note": "", "said": "", "chosen": 0, "mode": "", "parts": {}, "sheet": False}
 def until(ok, t=10):
     end = time.time() + t; s = state(.5)
     while not ok(s) and time.time() < end: s = state(.6)
@@ -40,7 +40,7 @@ def act(w):
     """A word in the message bar, tapped before it goes."""
     s = until(lambda s: w in s.get("acts", {}))
     if w in s.get("acts", {}): tap(mid(s["acts"][w]))
-    else: say(False, f"no \"{w}\" on offer: {s['note']}")
+    else: say(False, f"no \"{w}\" on offer: {s['said']}")
 def shape(size, dens, turn):
     alive(); sh("wm", "density", str(dens)); sh("wm", "size", size)
     for _ in range(4):
@@ -75,8 +75,8 @@ def up(): return PKG in "".join(l for l in sh("dumpsys", "activity", "activities
 def renamed(sc, n):
     """A new name, typed with the keyboard up and saved, then undone."""
     shape(*sc, 0); s = go("--es", "right", "Download", "--ei", "now", "1"); s = until(lambda s: s["panes"][1]["cells"]); hold(cell(s, "Route.gpx", 1)); until(lambda s: s["chosen"]); words("Rename"); time.sleep(5); shot(f"12-{n}-rename")
-    sh("input", "text", "Walk"); time.sleep(1); words("Save"); s = until(lambda s: "Walk" in s["note"]); say(there("Download/Walk.gpx") and not there("Download/Route.gpx"), f"Renamed with the keyboard up, {n}: {s['note']}")
-    act("Undo"); until(lambda s: "back" in s["note"].lower()); say(there("Download/Route.gpx"), f"Undo gives the old name back, {n}")
+    sh("input", "text", "Walk"); time.sleep(1); words("Save"); s = until(lambda s: "Walk" in s["said"]); say(there("Download/Walk.gpx") and not there("Download/Route.gpx"), f"Renamed with the keyboard up, {n}: {s['said']}")
+    act("Undo"); until(lambda s: "back" in s["said"].lower()); say(there("Download/Route.gpx"), f"Undo gives the old name back, {n}")
 
 COVER = ("823x1920", 320); MAIN = ("1503x1568", 280)
 sh("settings", "put", "system", "accelerometer_rotation", "0"); sh("settings", "put", "global", "hide_error_dialogs", "1")
@@ -108,7 +108,7 @@ if not A16:
     # One stroke on the phone itself, pictured on the way: a pause before moving would be a hold
     sh(f"input swipe {int(w * .3)} {h // 2} {int(w * .9)} {h // 2} 3000 & sleep 2.2; screencap -p /data/local/tmp/mid.png; wait")
     subprocess.run(["adb", "pull", "/data/local/tmp/mid.png", "shot-03-cover-swipe.png"], stdout=subprocess.DEVNULL); s = until(lambda s: s["now"] == 0); say(s["now"] == 0, "Cover: a swipe right brings the left pane"); shot("04-cover-left")
-    sh("input", "swipe", *map(str, (int(w * .7), h // 2, int(w * .45), h // 2, 90))); s = until(lambda s: s["now"] == 1); say(s["now"] == 1, "Cover: a flick left goes back")
+    sh("input", "swipe", *map(str, (int(w * .85), h // 2, int(w * .2), h // 2, 140))); s = until(lambda s: s["now"] == 1); say(s["now"] == 1, "Cover: a flick left goes back")
     sh("input", "swipe", *map(str, (w // 2, int(h * .7), w // 2, int(h * .4), 300))); s = state(); say(s["now"] == 1, "Cover: scrolling up and down leaves the pane alone")
 
     # ---- Pictures swipe in the folder's order, whatever it is -----------------------------------------------
@@ -132,23 +132,23 @@ if not A16:
     shape(*MAIN, 0); s = go("--es", "left", "Trips", "--es", "right", "Download", "--ei", "now", "1"); s = until(lambda s: s["panes"][1]["cells"] and s["panes"][0]["cells"]); shot("08-main"); n = "Ferry timetable.pdf"
     a = cell(s, n, 1); b = cell(s, "Islands", 0); finger("DOWN", *a); time.sleep(.9)
     for k in range(1, 11): finger("MOVE", a[0] + (b[0] - a[0]) * k / 10, a[1] + (b[1] - a[1]) * k / 10)
-    time.sleep(.4); shot("09-main-carrying"); finger("UP", *b); s = until(lambda s: "moved" in s["note"]); shot("10-main-moved")
-    say(there(f"Trips/Islands/{n}") and not there(f"Download/{n}"), f"Dragged into the other pane's folder: {s['note']}")
-    act("Undo"); s = until(lambda s: "back" in s["note"].lower()); say(there(f"Download/{n}") and not there(f"Trips/Islands/{n}"), f"Undo puts it back: {s['note']}")
+    time.sleep(.4); shot("09-main-carrying"); finger("UP", *b); s = until(lambda s: "moved" in s["said"]); shot("10-main-moved")
+    say(there(f"Trips/Islands/{n}") and not there(f"Download/{n}"), f"Dragged into the other pane's folder: {s['said']}")
+    act("Undo"); s = until(lambda s: "back" in s["said"].lower()); say(there(f"Download/{n}") and not there(f"Trips/Islands/{n}"), f"Undo puts it back: {s['said']}")
     s = until(lambda s: n in [c["name"] for c in s["panes"][1]["cells"]]); a = cell(s, n, 1); finger("DOWN", *a); time.sleep(.9)
     for k in range(1, 11): finger("MOVE", a[0] + (b[0] - a[0]) * k / 10, a[1] + (b[1] - a[1]) * k / 10)
-    finger("UP", *b); until(lambda s: "moved" in s["note"]); act("Copy instead"); s = until(lambda s: "copied" in s["note"]); say(there(f"Trips/Islands/{n}") and there(f"Download/{n}"), f"Copy instead keeps both: {s['note']}")
+    finger("UP", *b); until(lambda s: "moved" in s["said"]); act("Copy instead"); s = until(lambda s: "copied" in s["said"]); say(there(f"Trips/Islands/{n}") and there(f"Download/{n}"), f"Copy instead keeps both: {s['said']}")
 
     # ---- Choosing, the bin, and back ---------------------------------------------------------------------------------------
     s = state(); hold(cell(s, "Packing list.txt", 1)); s = until(lambda s: s["chosen"]); tap(cell(s, "Route.gpx", 1)); s = until(lambda s: s["chosen"] == 2); shot("11-main-chosen"); say(s["chosen"] == 2, f"Held then tapped: {s['chosen']} chosen")
-    words("Move to the bin"); s = until(lambda s: "bin" in s["note"]); say(not there("Download/Route.gpx") and not there("Download/Packing list.txt"), f"Binned: {s['note']}")
-    act("Undo"); until(lambda s: "back" in s["note"].lower()); say(there("Download/Route.gpx") and there("Download/Packing list.txt"), "Undo brings both out of the bin")
+    words("Move to the bin"); s = until(lambda s: "bin" in s["said"]); say(not there("Download/Route.gpx") and not there("Download/Packing list.txt"), f"Binned: {s['said']}")
+    act("Undo"); until(lambda s: "back" in s["said"].lower()); say(there("Download/Route.gpx") and there("Download/Packing list.txt"), "Undo brings both out of the bin")
     # On the main screen this emulator's own taskbar restarts its keyboard twice a second, so that is checked on Android 16
     renamed(COVER, "cover")
     shape(*COVER, 1); s = go("--es", "right", "Download", "--ei", "now", "1"); s = until(lambda s: s["panes"][1]["cells"]); hold(cell(s, "Route.gpx", 1)); until(lambda s: s["chosen"]); words("Rename"); time.sleep(2); shot("12-cover-turned-rename"); shape(*MAIN, 0)
 
     # ---- The phone's own folders stay put -------------------------------------------------------------------------------------
-    s = go("--es", "left", "Trips", "--es", "right", "home", "--ei", "now", "1"); s = until(lambda s: s["panes"][1]["cells"]); hold(cell(s, "DCIM", 1)); s = until(lambda s: s["chosen"]); shot("12-main-own-folder"); words("Move to the bin"); s = until(lambda s: "own" in s["note"]); say(there("DCIM/Camera") and "own" in s["note"], f"DCIM can't be binned: {s['note']}")
+    s = go("--es", "left", "Trips", "--es", "right", "home", "--ei", "now", "1"); s = until(lambda s: s["panes"][1]["cells"]); hold(cell(s, "DCIM", 1)); s = until(lambda s: s["chosen"]); shot("12-main-own-folder"); words("Move to the bin"); s = until(lambda s: "own" in s["said"]); say(there("DCIM/Camera") and "own" in s["said"], f"DCIM can't be binned: {s['said']}")
 
     # ---- Carrying across on the cover: held at the edge, the other pane comes in ----------------------------------------------
     shape(*COVER, 0); s = go("--es", "left", "Trips", "--es", "right", "Download", "--ei", "now", "1"); s = until(lambda s: s["panes"][1]["cells"]); w, h = s["view"]; n = "Recipe, plum tart.pdf"; a = cell(s, n, 1); finger("DOWN", *a); time.sleep(.9)
@@ -156,7 +156,7 @@ if not A16:
     for k in range(8): time.sleep(.2); finger("MOVE", 6, a[1] + k % 2)
     s = state(); shot("13-cover-carrying"); say(s["now"] == 0, "Cover: held at the edge, the other pane comes in"); b = cell(s, "Islands", 0)
     for k in range(1, 7): finger("MOVE", 6 + (b[0] - 6) * k / 6, a[1] + (b[1] - a[1]) * k / 6)
-    time.sleep(.3); finger("UP", *b); s = until(lambda s: "moved" in s["note"]); shot("14-cover-moved"); say(there(f"Trips/Islands/{n}") and not there(f"Download/{n}"), f"Cover: carried across: {s['note']}")
+    time.sleep(.3); finger("UP", *b); s = until(lambda s: "moved" in s["said"]); shot("14-cover-moved"); say(there(f"Trips/Islands/{n}") and not there(f"Download/{n}"), f"Cover: carried across: {s['said']}")
 
     # ---- Every shape, every finish -----------------------------------------------------------------------------------------------
     for n, sc, t, want in (("cover", COVER, 0, "ONE"), ("cover-turned", COVER, 1, "ONE"), ("main", MAIN, 0, "SIDE"), ("main-turned", MAIN, 1, "STACK")):

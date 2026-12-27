@@ -238,7 +238,7 @@ class MainActivity : Activity(), Pane.Host, Panes.Calls, Viewer.Calls {
     // ---- The bars at the foot ----------------------------------------------------------------------------------
 
     private class Note(val words: String, val acts: List<Pair<String, () -> Unit>>)
-    private var note: Note? = null
+    private var note: Note? = null; private var said = ""
     /** The message goes by itself; what's below it is left exactly as it is, so a tap on it is never lost. */
     private val fade = Runnable {
         note = null; val low = panes?.low; val row = low?.findViewWithTag<View>("note")
@@ -248,7 +248,7 @@ class MainActivity : Activity(), Pane.Host, Panes.Calls, Viewer.Calls {
     private fun say(words: String, vararg acts: Pair<String, () -> Unit>, stay: Long = if (acts.isEmpty()) 3600L else 10000L) {
         // Longer for anyone who has asked Android for more time to read
         val long = if (stay > 0) getSystemService(android.view.accessibility.AccessibilityManager::class.java).getRecommendedTimeoutMillis(stay.toInt(), android.view.accessibility.AccessibilityManager.FLAG_CONTENT_CONTROLS or android.view.accessibility.AccessibilityManager.FLAG_CONTENT_TEXT).toLong() else 0L
-        note = Note(words, acts.toList()); Reader.main.removeCallbacks(fade); if (long > 0) Reader.main.postDelayed(fade, long); bars(); record()
+        said = words; note = Note(words, acts.toList()); Reader.main.removeCallbacks(fade); if (long > 0) Reader.main.postDelayed(fade, long); bars(); record()
     }
 
     /** One place for both: what was just done, with its way back, and what can be done with what's chosen. */
@@ -501,7 +501,7 @@ class MainActivity : Activity(), Pane.Host, Panes.Calls, Viewer.Calls {
             runCatching {
                 fun box(v: View) = IntArray(2).let { v.getLocationInWindow(it); org.json.JSONArray(listOf(it[0], it[1], it[0] + v.width, it[1] + v.height)) }
                 val o = org.json.JSONObject().put("mode", p.mode.name).put("short", p.short).put("now", p.now).put("front", front.name).put("dark", Kit.dark).put("density", resources.displayMetrics.density.toDouble())
-                    .put("rotation", display?.rotation ?: 0).put("view", org.json.JSONArray(listOf(p.width, p.height))).put("sheet", sheet != null).put("chosen", chosen.size).put("note", note?.words ?: "")
+                    .put("rotation", display?.rotation ?: 0).put("view", org.json.JSONArray(listOf(p.width, p.height))).put("sheet", sheet != null).put("chosen", chosen.size).put("note", note?.words ?: "").put("said", said)
                     .put("viewer", viewer?.item?.name ?: "").put("acts", org.json.JSONObject().also { a -> fun look(v: View) { if (v.tag == "act") a.put((v as android.widget.TextView).text.toString(), box(v)); if (v is android.view.ViewGroup) for (k in 0 until v.childCount) look(v.getChildAt(k)) }; look(p.low) })
                 val parts = org.json.JSONObject(); if (p.mode == Panes.Mode.ONE) parts.put("dock", box(p.dock)); parts.put("swatch", box(p.swatch)); o.put("parts", parts)
                 o.put("panes", org.json.JSONArray(p.panes.map { q -> org.json.JSONObject().put("path", q.path.removePrefix(Reader.HOME.path)).put("way", q.way().name).put("by", q.look.by.name).put("box", box(q)).put("top", q.grid.paddingTop).put("foot", q.grid.paddingBottom).put("items", org.json.JSONArray(q.items.take(80).map { it.name }))

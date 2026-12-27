@@ -1,0 +1,159 @@
+"""The emulator's walk, on made-up files (tools/samples.py). It uses the app as a hand would and checks what
+happened on the phone's disk, not only on screen. Any "::error::" or crash fails the run.
+  python3 tools/walk.py       the whole walk (Android 13)
+  python3 tools/walk.py a16   the short one, after .github/android16.sh (Android 16: opening, Back, viewer)"""
+import glob, json, re, subprocess, sys, time
+PKG = "com.cerniera.schedario"; HOME = "/storage/emulated/0"; A16 = "a16" in sys.argv; bad = 0; log = open("walk.txt", "w")
+
+def sh(*a, t=90):
+    try: return subprocess.run(["adb", "shell", *a], capture_output=True, text=True, timeout=t, stdin=subprocess.DEVNULL).stdout.replace("\r", "")
+    except subprocess.TimeoutExpired: return ""
+def say(ok, words):
+    global bad; bad += not ok; line = ("::notice::" if ok else "::error::") + words; print(line, flush=True); log.write(line + "\n"); log.flush()
+def shot(n):
+    with open(f"shot-{'a16-' if A16 else ''}{n}.png", "wb") as f: subprocess.run(["adb", "exec-out", "screencap", "-p"], stdout=f, timeout=60)
+def state(wait=.8):
+    time.sleep(wait)
+    for _ in range(6):
+        try: return json.loads(sh("run-as", PKG, "cat", "files/layout.json"))
+        except Exception: time.sleep(1)
+    say(False, "nothing recorded"); return {"panes": [{"path": "", "items": [], "cells": [], "box": [0, 0, 1, 1]}] * 2, "now": 0, "viewer": "", "note": "", "chosen": 0, "mode": "", "parts": {}, "sheet": False}
+def until(ok, t=10):
+    end = time.time() + t; s = state(.5)
+    while not ok(s) and time.time() < end: s = state(.6)
+    return s
+def go(*extra, stop=True):
+    if stop: sh("am", "force-stop", PKG)
+    sh("am", "start", "-W", "-n", f"{PKG}/.MainActivity", *extra); time.sleep(4 if stop else 2); return state()
+def shape(size, dens, turn):
+    sh("wm", "density", str(dens)); sh("wm", "size", size); sh("settings", "put", "system", "user_rotation", str(turn)); time.sleep(3)
+def mid(b): return (b[0] + b[2]) // 2, (b[1] + b[3]) // 2
+def cell(s, name, pane=None):
+    for i, p in enumerate(s["panes"]):
+        if pane is None or pane == i:
+            for c in p["cells"]:
+                if c["name"] == name: return mid(c["box"])
+    say(False, f"{name} isn't on screen"); return 10, 400
+def tap(xy): sh("input", "tap", str(xy[0]), str(xy[1])); time.sleep(.9)
+def hold(xy): sh("input", "swipe", *map(str, (*xy, *xy)), "900"); time.sleep(.8)
+def finger(what, x, y): sh("input", "motionevent", what, str(int(x)), str(int(y)))
+def back(): sh("input", "keyevent", "KEYCODE_BACK"); time.sleep(1)
+def words(w):
+    """Taps something by its words or its spoken name."""
+    for _ in range(4):
+        sh("rm", "-f", "/sdcard/ui.xml"); sh("uiautomator", "dump", "/data/local/tmp/ui.xml"); x = sh("cat", "/data/local/tmp/ui.xml")
+        for n in x.split("<node")[1:]:
+            if f'text="{w}"' in n or f'content-desc="{w}"' in n:
+                b = list(map(int, re.findall(r"\d+", re.search(r'bounds="([^"]*)"', n)[1]))); tap(mid(b)); return True
+        time.sleep(1)
+    say(False, f"no \"{w}\" to tap"); return False
+def there(p): return "yes" in sh(f"[ -e '{HOME}/{p}' ] && echo yes")
+def crashed(): return f"Process: {PKG}" in sh("logcat", "-b", "crash", "-d")
+def up(): return PKG in "".join(l for l in sh("dumpsys", "activity", "activities").splitlines() if "ResumedActivity" in l)
+
+COVER = ("823x1920", 320); MAIN = ("1503x1568", 280)
+sh("settings", "put", "system", "accelerometer_rotation", "0"); sh("settings", "put", "global", "hide_error_dialogs", "1")
+subprocess.run(["adb", "install", "-r", glob.glob("*.apk")[0] if not A16 else glob.glob("a16-apk/*.apk")[0]], check=True)
+sh("logcat", "-b", "all", "-c"); shape(*COVER, 0)
+
+if not A16:
+    sh("am", "start", "-W", "-n", f"{PKG}/.MainActivity"); time.sleep(4); shot("01-first-open")
+    say(not crashed(), "First open: asks for access"); shape(*COVER, 1); shot("01-first-open-turned"); shape(*COVER, 0)
+
+sh("appops", "set", "--uid", PKG, "MANAGE_EXTERNAL_STORAGE", "allow")
+subprocess.run("adb push -a samples/. /sdcard/", shell=True, check=True, stdout=subprocess.DEVNULL); time.sleep(1)
+sh("mkdir -p '/sdcard/Trips/Islands' '/sdcard/Trips/Mountains'")
+
+# ---- Back closes what is open and climbs, before it leaves (Android 16 never calls onBackPressed) ----
+for n, sc in (("cover", COVER), ("main", MAIN)):
+    shape(*sc, 0); go("--es", "right", "Pictures/Coast", "--ei", "now", "1")
+    s = until(lambda s: s["panes"][1]["cells"]); tap(cell(s, s["panes"][1]["items"][1], 1)); s = until(lambda s: s["viewer"]); v = s["viewer"]; shot(f"viewer-{n}"); back(); s = until(lambda s: not s["viewer"]); say(bool(v) and not s["viewer"] and up(), f"Back closes the viewer, {n}")
+    words("Settings and finish"); s = until(lambda s: s["sheet"]); o = s["sheet"]; shot(f"settings-{n}"); back(); s = until(lambda s: not s["sheet"]); say(o and not s["sheet"] and up(), f"Back closes Settings, {n}")
+    back(); s = state(); say(s["panes"][1]["path"] == "/Pictures" and up(), f"Back climbs a folder, {n}: {s['panes'][1]['path']}")
+    back(); s = state(); say(s["panes"][1]["path"] == "" and up(), f"Back reaches Phone, {n}"); back(); time.sleep(1); say(not up(), f"Back from Phone leaves, {n}")
+
+if not A16:
+    # ---- The swipe between panes, from the middle of the list -------------------------------------------
+    shape(*COVER, 0); s = go("--es", "left", "Download", "--es", "right", "home", "--ei", "now", "1"); shot("02-cover-phone"); w, h = s["view"]
+    say(s["mode"] == "ONE" and s["now"] == 1, "Cover: one pane, the right one first")
+    finger("DOWN", w * .3, h * .5)
+    for k in range(1, 9): finger("MOVE", w * (.3 + k * .05), h * .5)
+    shot("03-cover-swipe"); 
+    for k in range(9, 13): finger("MOVE", w * (.3 + k * .05), h * .5)
+    finger("UP", w * .9, h * .5); s = until(lambda s: s["now"] == 0); say(s["now"] == 0, "Cover: a swipe right brings the left pane"); shot("04-cover-left")
+    sh("input", "swipe", *map(str, (int(w * .7), h // 2, int(w * .45), h // 2, 90))); s = until(lambda s: s["now"] == 1); say(s["now"] == 1, "Cover: a flick left goes back")
+    sh("input", "swipe", *map(str, (w // 2, int(h * .7), w // 2, int(h * .4), 300))); s = state(); say(s["now"] == 1, "Cover: scrolling up and down leaves the pane alone")
+
+    # ---- Pictures swipe in the folder's order, whatever it is -----------------------------------------------
+    for by in ("Name", "Size", "Changed"):
+        go("--es", "right", "Pictures/Coast", "--ei", "now", "1", "--es", "open", "view"); time.sleep(1)
+        if by == "Size": shot("05-view")
+        ok = words(by) or (by == "Changed" and words("Date")); back(); s = until(lambda s: not s["sheet"] and s["panes"][1]["cells"]); want = s["panes"][1]["items"]; got = []
+        tap(cell(s, want[0], 1)); s = until(lambda s: s["viewer"]); got.append(s["viewer"])
+        for _ in range(4): sh("input", "swipe", *map(str, (int(w * .8), h // 2, int(w * .25), h // 2, 160))); time.sleep(.7); got.append(state()["viewer"])
+        say(got == want[:5], f"Viewer follows {by}: {got}" + ("" if got == want[:5] else f", the folder says {want[:5]}")); 
+        if by == "Size":
+            disk = sorted(((int(l.split()[0]), l.split(" ", 1)[1].rsplit("/", 1)[1]) for l in sh(f"stat -c '%s %n' /sdcard/Pictures/Coast/*").splitlines()), reverse=True); say([n for _, n in disk][:5] == want[:5], "Size order matches the sizes on disk")
+        back()
+
+    # ---- Playing ------------------------------------------------------------------------------------------------
+    for f, n, name in (("Movies", "Waves.mp4", "video"), ("Music/Kitchen tapes", "Slow train.wav", "sound")):
+        s = go("--es", "right", f, "--ei", "now", "1"); s = until(lambda s: s["panes"][1]["cells"]); shot(f"06-{name}-folder"); tap(cell(s, n, 1)); time.sleep(1.5); words("Play"); time.sleep(3); shot(f"07-{name}")
+        ses = sh("dumpsys", "audio") if name == "sound" else sh("dumpsys", "media.metrics") + "started"; say(("state:started" in ses) if name == "sound" else until(lambda s: s["viewer"])["viewer"] == n, f"Plays a {name}"); back()
+
+    # ---- Moving, on the main screen: dragged from one pane to a folder in the other -----------------------------------
+    shape(*MAIN, 0); s = go("--es", "left", "Trips", "--es", "right", "Download", "--ei", "now", "1"); s = until(lambda s: s["panes"][1]["cells"] and s["panes"][0]["cells"]); shot("08-main"); n = "Ferry timetable.pdf"
+    a = cell(s, n, 1); b = cell(s, "Islands", 0); finger("DOWN", *a); time.sleep(.9)
+    for k in range(1, 11): finger("MOVE", a[0] + (b[0] - a[0]) * k / 10, a[1] + (b[1] - a[1]) * k / 10)
+    time.sleep(.4); shot("09-main-carrying"); finger("UP", *b); s = until(lambda s: "moved" in s["note"]); shot("10-main-moved")
+    say(there(f"Trips/Islands/{n}") and not there(f"Download/{n}"), f"Dragged into the other pane's folder: {s['note']}")
+    words("Undo"); s = until(lambda s: "back" in s["note"].lower()); say(there(f"Download/{n}") and not there(f"Trips/Islands/{n}"), f"Undo puts it back: {s['note']}")
+    s = until(lambda s: n in [c["name"] for c in s["panes"][1]["cells"]]); a = cell(s, n, 1); finger("DOWN", *a); time.sleep(.9)
+    for k in range(1, 11): finger("MOVE", a[0] + (b[0] - a[0]) * k / 10, a[1] + (b[1] - a[1]) * k / 10)
+    finger("UP", *b); until(lambda s: "moved" in s["note"]); words("Copy instead"); s = until(lambda s: "copied" in s["note"]); say(there(f"Trips/Islands/{n}") and there(f"Download/{n}"), f"Copy instead keeps both: {s['note']}")
+
+    # ---- Choosing, the bin, and back ---------------------------------------------------------------------------------------
+    s = state(); hold(cell(s, "Packing list.txt", 1)); s = until(lambda s: s["chosen"]); tap(cell(s, "Route.gpx", 1)); s = until(lambda s: s["chosen"] == 2); shot("11-main-chosen"); say(s["chosen"] == 2, f"Held then tapped: {s['chosen']} chosen")
+    words("Move to the bin"); s = until(lambda s: "bin" in s["note"]); say(not there("Download/Route.gpx") and not there("Download/Packing list.txt"), f"Binned: {s['note']}")
+    words("Undo"); until(lambda s: "back" in s["note"].lower()); say(there("Download/Route.gpx") and there("Download/Packing list.txt"), "Undo brings both out of the bin")
+    s = state(); hold(cell(s, "Notes.txt" if False else "Route.gpx", 1)); until(lambda s: s["chosen"]); words("Rename"); time.sleep(1); shot("12-main-rename"); back(); back(); back()
+
+    # ---- Carrying across on the cover: held at the edge, the other pane comes in ----------------------------------------------
+    shape(*COVER, 0); s = go("--es", "left", "Trips", "--es", "right", "Download", "--ei", "now", "1"); s = until(lambda s: s["panes"][1]["cells"]); w, h = s["view"]; n = "Recipe, plum tart.pdf"; a = cell(s, n, 1); finger("DOWN", *a); time.sleep(.9)
+    for k in range(1, 7): finger("MOVE", a[0] + (6 - a[0]) * k / 6, a[1])
+    for k in range(8): time.sleep(.2); finger("MOVE", 6, a[1] + k % 2)
+    s = state(); shot("13-cover-carrying"); say(s["now"] == 0, "Cover: held at the edge, the other pane comes in"); b = cell(s, "Islands", 0)
+    for k in range(1, 7): finger("MOVE", 6 + (b[0] - 6) * k / 6, a[1] + (b[1] - a[1]) * k / 6)
+    time.sleep(.3); finger("UP", *b); s = until(lambda s: "moved" in s["note"]); shot("14-cover-moved"); say(there(f"Trips/Islands/{n}") and not there(f"Download/{n}"), f"Cover: carried across: {s['note']}")
+
+    # ---- Every shape, every finish -----------------------------------------------------------------------------------------------
+    for n, sc, t, want in (("cover", COVER, 0, "ONE"), ("cover-turned", COVER, 1, "ONE"), ("main", MAIN, 0, "SIDE"), ("main-turned", MAIN, 1, "STACK")):
+        shape(*sc, t)
+        for tag, l, r in (("phone", "Pictures/Coast", "home"), ("files", "Trips", "Download"), ("pictures", "home", "Pictures/Coast")):
+            s = go("--es", "left", l, "--es", "right", r, "--ei", "now", "1"); s = until(lambda s: s["panes"][1]["cells"]); time.sleep(1.2); shot(f"shape-{n}-{tag}"); vw, vh = s["view"]; dn = s["density"]
+            p = s["panes"][1]; b = p["box"]; wrong = []
+            if s["mode"] != want: wrong.append(f"laid out as {s['mode']}, not {want}")
+            for c in p["cells"]:
+                x = c["box"]
+                if x[0] < 0 or x[2] > vw: wrong.append(f"{c['name']} runs off the side")
+                if (x[2] - x[0]) < 60 * dn or (x[3] - x[1]) < 44 * dn: wrong.append(f"{c['name']} is too small to tap")
+            first = p["cells"][0]["box"] if p["cells"] else [0, 0, 0, 0]
+            if first[1] < b[1] + p["top"] - 2: wrong.append("the first row starts under the title")
+            whole = sum(1 for c in p["cells"] if c["box"][3] <= b[3] - p["foot"] + 2)
+            if whole < 1: wrong.append("no whole item in view at rest")
+            say(not wrong, f"{n}, {tag}: " + ("; ".join(wrong) if wrong else f"{s['mode']}, {whole} whole items in view of {len(p['items'])}"))
+        if n in ("cover-turned", "main-turned"): words("Settings and finish"); time.sleep(1); shot(f"shape-{n}-settings"); back()
+    shape(*COVER, 1); go("--ez", "split", "true", "--es", "left", "Download", "--es", "right", "home"); shot("shape-cover-turned-both"); go("--ez", "split", "false")
+    for f in ("AVORIO", "OTTONE", "VETRO", "VISCONTI"):
+        for g in ("day", "night"): shape(*COVER, 0); go("--es", "front", f, "--es", "ground", g, "--es", "right", "home", "--ei", "now", "1"); time.sleep(1); shot(f"finish-{f.lower()}-{g}")
+        shape(*MAIN, 0); go("--es", "front", f, "--es", "ground", "", "--es", "left", "Pictures", "--es", "right", "home"); time.sleep(1); shot(f"finish-{f.lower()}-main")
+    go("--es", "front", "", "--es", "ground", "")
+
+    # ---- Folding with a picture open: it stays open -------------------------------------------------------------------------------------
+    s = go("--es", "right", "Pictures/Coast", "--ei", "now", "1"); s = until(lambda s: s["panes"][1]["cells"]); tap(cell(s, s["panes"][1]["items"][2], 1)); v = until(lambda s: s["viewer"])["viewer"]
+    sh("wm", "size", COVER[0]); time.sleep(4); s = state(); shot("15-folded-with-picture"); say(s["viewer"] == v and v != "", f"Folding keeps {v} open")
+
+sh("settings", "put", "system", "user_rotation", "0"); sh("wm", "size", "reset"); sh("wm", "density", "reset")
+say(not crashed(), "No crash" if not crashed() else "Schedario crashed")
+c = sh("logcat", "-b", "crash", "-d"); print(c[-6000:]) if PKG in c else None
+open("app-log.txt", "w").write(sh("logcat", "-d") if not A16 else c); sys.exit(1 if bad else 0)

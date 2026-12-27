@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What a backup or a move to a new phone carries (Android 12+): the settings, and how each folder is
+     shown. Files are never part of it. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <include domain="sharedpref" path="schedario.xml" />
+        <include domain="sharedpref" path="looks.xml" />
+    </cloud-backup>
+    <device-transfer>
+        <include domain="sharedpref" path="schedario.xml" />
+        <include domain="sharedpref" path="looks.xml" />
+    </device-transfer>
+</data-extraction-rules>

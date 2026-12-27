@@ -1,0 +1,321 @@
+package com.cerniera.schedario
+
+import android.app.Activity
+import android.graphics.Canvas
+import android.graphics.ImageDecoder
+import android.graphics.Matrix
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RectF
+import android.graphics.SurfaceTexture
+import android.graphics.drawable.Animatable
+import android.graphics.drawable.Drawable
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
+import android.media.MediaPlayer
+import android.os.SystemClock
+import android.view.GestureDetector
+import android.view.Gravity
+import android.view.HapticFeedbackConstants
+import android.view.MotionEvent
+import android.view.ScaleGestureDetector
+import android.view.Surface
+import android.view.TextureView
+import android.view.VelocityTracker
+import android.view.View
+import android.view.ViewConfiguration
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import com.cerniera.kit.Kit
+import com.cerniera.kit.px
+import com.cerniera.kit.text
+import java.io.File
+import java.util.concurrent.Executors
+import kotlin.math.abs
+import kotlin.math.hypot
+
+/**
+ * Pictures, videos and sounds, one at a time, in the folder's own order.
+ *
+ * This is the thing Schedario exists to get right (Mechack, 26 Dec 2026): sorted by date, swiping goes
+ * by date; by size, by size; by name, by name. [list] is [Order.played] of the very list the folder is
+ * showing, so the two can't differ. Closing returns to the picture last seen, not the one first opened.
+ */
+class Viewer(private val act: Activity, list: List<Item>, at: Int, private val calls: Calls) : FrameLayout(act) {
+    interface Calls { fun closed(last: Item?); fun share(i: Item); fun bin(i: Item) }
+
+    var list = list; private set
+    var at = at; private set
+    val item get() = list.getOrNull(at)
+    private val d = resources.displayMetrics.density
+    private val pages = HashMap<Int, Page>()
+    private val stage = FrameLayout(act)
+    private val name = act.text("", 17f, Kit.Fixed.IVORY, 500).apply { isSingleLine = true; ellipsize = android.text.TextUtils.TruncateAt.MIDDLE }
+    private val place = act.text("", 13.5f, 0xFFB9BDB4.toInt()).apply { isSingleLine = true; setPadding(0, act.px(2), 0, 0) }
+    private val head = LinearLayout(act).apply {
+        gravity = Gravity.CENTER_VERTICAL; background = shade(true)
+        addView(MarkView(act, Mark.BACK, "Close", false, Kit.Fixed.IVORY) { close() }, LinearLayout.LayoutParams(act.px(52), act.px(52)))
+        addView(LinearLayout(act).apply { orientation = LinearLayout.VERTICAL; addView(name); addView(place) }, LinearLayout.LayoutParams(0, -2, 1f))
+        addView(MarkView(act, Mark.SHARE, "Share", false, Kit.Fixed.IVORY) { item?.let(calls::share) }, LinearLayout.LayoutParams(act.px(52), act.px(52)))
+        addView(MarkView(act, Mark.BIN, "Move to the bin", false, Kit.Fixed.IVORY) { item?.let(calls::bin) }, LinearLayout.LayoutParams(act.px(52), act.px(52)))
+    }
+    private val transport = Transport()
+    private var bars = true
+
+    init {
+        setBackgroundColor(-0x1000000); isClickable = true; isMotionEventSplittingEnabled = false
+        addView(stage, LayoutParams(-1, -1)); addView(head, LayoutParams(-1, -2, Gravity.TOP)); addView(transport, LayoutParams(-1, -2, Gravity.BOTTOM))
+        setOnApplyWindowInsetsListener { _, i ->
+            val b = i.getInsets(android.view.WindowInsets.Type.systemBars() or android.view.WindowInsets.Type.displayCutout())
+            head.setPadding(b.left + act.px(4), b.top + act.px(4), b.right + act.px(4), act.px(20)); transport.setPadding(b.left + act.px(12), act.px(26), b.right + act.px(12), b.bottom + act.px(10)); i
+        }
+        turnTo(at)
+    }
+
+    private fun shade(top: Boolean) = android.graphics.drawable.GradientDrawable(if (top) android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM else android.graphics.drawable.GradientDrawable.Orientation.BOTTOM_TOP, intArrayOf(0xB3000000.toInt(), 0x73000000, 0))
+
+    override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) { super.onSizeChanged(w, h, ow, oh); stopGlide(); x = 0f; place() }
+
+    // ---- Turning from one to the next --------------------------------------------------------------
+
+    private var x = 0f
+    private var glide: Glide? = null; private var began = 0L; private var next = 0
+    private val gap get() = 18 * d
+
+    private fun turnTo(n: Int) {
+        if (list.isEmpty()) { close(); return }
+        at = n.coerceIn(0, list.size - 1); x = 0f
+        pages.keys.filter { abs(it - at) > 1 }.forEach { k -> pages.remove(k)?.let { it.leave(); stage.removeView(it) } }
+        for (k in listOf(at, at + 1, at - 1)) if (k in list.indices && k !in pages) pages[k] = Page(list[k]).also { stage.addView(it, LayoutParams(-1, -1)) }
+        pages.forEach { (k, p) -> if (k != at) p.rest() }
+        val i = list[at]; name.text = i.name; place.text = "${at + 1} of ${list.size} · ${Words.under(i)}"
+        transport.follow(pages[at]); place()
+        announceForAccessibility("${i.name}, ${at + 1} of ${list.size}")
+    }
+
+    private fun place() = pages.forEach { (k, p) -> val w = width.toFloat() + gap; p.translationX = (k - at) * w + x; p.visibility = if (abs(p.translationX) < width) VISIBLE else INVISIBLE }
+
+    private val frame = object : Runnable {
+        override fun run() {
+            val g = glide ?: return; val s = (SystemClock.uptimeMillis() - began + 8) / 1000f
+            if (g.done(s)) { glide = null; val n = next; if (n != at) turnTo(n) else { x = 0f; place() }; return }
+            x = g.at(s); place(); postOnAnimation(this)
+        }
+    }
+    private fun stopGlide() { removeCallbacks(frame); glide = null }
+    private fun settle(to: Int, v: Float) {
+        stopGlide(); next = to
+        if (!android.animation.ValueAnimator.areAnimatorsEnabled() || width == 0) { if (to != at) turnTo(to) else { x = 0f; place() }; return }
+        glide = Glide(x, (at - to) * (width + gap), v); began = SystemClock.uptimeMillis(); postOnAnimation(frame)
+    }
+
+    private var x0 = 0f; private var y0 = 0f; private var from = 0f; private var on = 0; private var pace: VelocityTracker? = null
+    private val slop = ViewConfiguration.get(act).scaledTouchSlop
+
+    override fun onInterceptTouchEvent(e: MotionEvent): Boolean {
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                pace?.recycle(); pace = VelocityTracker.obtain().apply { addMovement(e) }; x0 = e.x; y0 = e.y; on = 0
+                if (glide != null) {
+                    // Caught as it lands: the next picture is taken as the one in hand
+                    val g = x; val n = next; stopGlide(); if (n != at) { val w = width + gap; val to = (at - n) * w; turnTo(n); x = g - to; place() }
+                    from = x; on = 1; return true
+                }
+                from = x
+            }
+            MotionEvent.ACTION_POINTER_DOWN -> on = -1
+            MotionEvent.ACTION_MOVE -> { pace?.addMovement(e); return begins(e) }
+        }
+        return false
+    }
+
+    private fun begins(e: MotionEvent): Boolean {
+        if (on > 0) return true
+        if (on < 0 || e.pointerCount > 1) return false
+        val dx = e.x - x0; val dy = e.y - y0
+        if (hypot(dx, dy) < slop) return false
+        val p = pages[at]
+        if (transport.busy || transport.visibility == VISIBLE && y0 > transport.top + act.px(20) && p?.item?.kind != Kind.IMAGE) { on = -1; return false }
+        if (p != null && p.zoomed) { on = -1; return false }
+        on = if (abs(dx) > abs(dy)) 1 else if (dy > 0) 2 else -1
+        if (on == 1) x0 += if (dx > 0) slop else -slop
+        return on > 0
+    }
+
+    override fun onTouchEvent(e: MotionEvent): Boolean {
+        pace?.addMovement(e)
+        when (e.actionMasked) {
+            MotionEvent.ACTION_MOVE -> if (begins(e)) {
+                if (on == 1) {
+                    val raw = from + e.x - x0; val end = raw > 0 && at == 0 || raw < 0 && at == list.size - 1
+                    x = if (end) Glide.give(raw, width.toFloat()) else raw; place()
+                } else { val dy = (e.y - y0).coerceAtLeast(0f); stage.translationY = dy; background?.alpha = (255 * (1 - dy / height)).toInt().coerceIn(60, 255) }
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                pace?.computeCurrentVelocity(1000, 12000f); val up = e.actionMasked == MotionEvent.ACTION_UP
+                if (on == 1) {
+                    val v = if (up) pace?.xVelocity ?: 0f else 0f; val w = width.toFloat()
+                    val to = if (Glide.onward(abs(x), w, if (x < 0) -v else v, 360 * d)) at - (if (x > 0) 1 else -1) else at
+                    settle(to.coerceIn(0, list.size - 1), v)
+                } else if (on == 2) { if (up && (stage.translationY > 110 * d || (pace?.yVelocity ?: 0f) > 900 * d)) close() else { stage.animate().translationY(0f).setDuration(Kit.QUICK).setInterpolator(Kit.ease).start(); background?.alpha = 255 } }
+                on = 0
+            }
+        }
+        return true
+    }
+
+    override fun onKeyDown(k: Int, e: android.view.KeyEvent) = when (k) {
+        android.view.KeyEvent.KEYCODE_DPAD_RIGHT -> { step(1); true }
+        android.view.KeyEvent.KEYCODE_DPAD_LEFT -> { step(-1); true }
+        android.view.KeyEvent.KEYCODE_SPACE -> { pages[at]?.toggle(); true }
+        else -> super.onKeyDown(k, e)
+    }
+    fun step(by: Int) { if (at + by in list.indices) settle(at + by, 0f) }
+
+    private fun toggleBars() { bars = !bars; listOf(head, transport).forEach { v -> if (v === transport && !transport.used) return@forEach; v.animate().alpha(if (bars) 1f else 0f).setDuration(Kit.QUICK).withStartAction { if (bars) v.visibility = VISIBLE }.withEndAction { if (!bars) v.visibility = INVISIBLE }.start() } }
+
+    /** The one showing has gone (binned): on to the next, or the last. */
+    fun gone(i: Item) {
+        val n = list.indexOfFirst { it.path == i.path }; if (n < 0) return
+        list = list.filterIndexed { k, _ -> k != n }
+        pages.values.forEach { it.leave(); stage.removeView(it) }; pages.clear(); turnTo(if (n < at) at - 1 else at)
+    }
+
+    private var shut = false
+    fun close() { if (shut) return; shut = true; stopGlide(); pages.values.forEach { it.leave() }; calls.closed(item) }
+    fun pause() = pages.values.forEach { it.rest() }
+
+    // ---- One of them ---------------------------------------------------------------------------------
+
+    private inner class Page(val item: Item) : FrameLayout(act), TextureView.SurfaceTextureListener {
+        private var pic: Drawable? = null; private var failed = false
+        private var player: MediaPlayer? = null; private var surface: Surface? = null; private var texture: TextureView? = null
+        private var ready = false; private var wants = false; private var vw = 0; private var vh = 0
+        private var zoom = 1f; private var ox = 0f; private var oy = 0f; private val m = Matrix(); private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        val zoomed get() = zoom > 1.01f
+        val length get() = if (ready) player?.duration ?: 0 else 0
+        val spot get() = if (ready) runCatching { player?.currentPosition ?: 0 }.getOrDefault(0) else 0
+        val playing get() = runCatching { player?.isPlaying == true }.getOrDefault(false)
+
+        init {
+            setWillNotDraw(false); isClickable = true; contentDescription = item.name
+            if (item.kind == Kind.IMAGE) decode() else Reader.picture(act, item, 720) { b -> if (b != null && pic == null) { pic = android.graphics.drawable.BitmapDrawable(resources, b); invalidate() } }
+            if (item.kind == Kind.VIDEO) texture = TextureView(act).also { it.surfaceTextureListener = this; it.alpha = 0f; addView(it, LayoutParams(-1, -1)) }
+        }
+
+        /** Sharp enough to zoom into, without holding more than the phone can show. */
+        private fun decode() = decoding.execute {
+            val r = runCatching { ImageDecoder.decodeDrawable(ImageDecoder.createSource(File(item.path))) { dec, info, _ -> val big = maxOf(info.size.width, info.size.height); if (big > 4096) { val k = 4096f / big; dec.setTargetSize((info.size.width * k).toInt().coerceAtLeast(1), (info.size.height * k).toInt().coerceAtLeast(1)) } } }
+            Reader.main.post { if (!isAttachedToWindow && parent == null) return@post; pic = r.getOrNull(); failed = pic == null; pic?.callback = this; (pic as? Animatable)?.start(); invalidate() }
+        }
+        override fun verifyDrawable(who: Drawable) = who === pic || super.verifyDrawable(who)
+
+        override fun onDraw(c: Canvas) {
+            val g = pic; val w = width.toFloat(); val h = height.toFloat()
+            if (item.kind == Kind.AUDIO) { sleeve(c, w, h); return }
+            if (g == null) { if (failed) { p.reset(); p.isAntiAlias = true; p.color = 0xFFB9BDB4.toInt(); p.textSize = act.sp(16f); p.typeface = Kit.sans(act); p.textAlign = Paint.Align.CENTER; c.drawText("This picture couldn't be opened", w / 2, h / 2, p) }; return }
+            if (texture?.alpha == 1f) return
+            val iw = g.intrinsicWidth.toFloat(); val ih = g.intrinsicHeight.toFloat(); val k = minOf(w / iw, h / ih) * zoom
+            m.setScale(k, k); m.postTranslate((w - iw * k) / 2 + ox, (h - ih * k) / 2 + oy)
+            c.save(); c.concat(m); g.setBounds(0, 0, iw.toInt(), ih.toInt()); if (g is android.graphics.drawable.BitmapDrawable) g.isFilterBitmap = true; g.draw(c); c.restore()
+        }
+
+        /** A sound has a cover, or a record of its own. */
+        private fun sleeve(c: Canvas, w: Float, h: Float) {
+            val s = minOf(w * .74f, h * .52f, 420 * d); val r = RectF((w - s) / 2, (h - s) / 2 - h * .04f, (w + s) / 2, (h + s) / 2 - h * .04f)
+            c.save(); c.clipPath(Path().apply { addRoundRect(r, 12 * d, 12 * d, Path.Direction.CW) })
+            val g = pic; if (g != null) { val k = maxOf(s / g.intrinsicWidth, s / g.intrinsicHeight); val gw = g.intrinsicWidth * k; val gh = g.intrinsicHeight * k; g.setBounds((r.centerX() - gw / 2).toInt(), (r.centerY() - gh / 2).toInt(), (r.centerX() + gw / 2).toInt(), (r.centerY() + gh / 2).toInt()); g.draw(c) } else Art.draw(c, r, Kind.AUDIO, item.name.hashCode(), p)
+            c.restore()
+        }
+
+        // Pinch and double tap to look closer; a tap clears the screen of everything but the picture
+        private val pinch = ScaleGestureDetector(act, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
+            override fun onScale(g: ScaleGestureDetector): Boolean { if (item.kind != Kind.IMAGE) return true; near(zoom * g.scaleFactor, g.focusX, g.focusY); return true }
+            override fun onScaleEnd(g: ScaleGestureDetector) { if (zoom < 1f) near(1f, 0f, 0f) }
+        })
+        private val taps = GestureDetector(act, object : GestureDetector.SimpleOnGestureListener() {
+            override fun onDown(e: MotionEvent) = true
+            override fun onSingleTapConfirmed(e: MotionEvent): Boolean { toggleBars(); return true }
+            override fun onDoubleTap(e: MotionEvent): Boolean {
+                if (item.kind != Kind.IMAGE) { toggle(); return true }
+                val a = zoom; val b = if (zoomed) 1f else 2.6f
+                android.animation.ValueAnimator.ofFloat(a, b).setDuration(Kit.QUICK).apply { interpolator = Kit.ease; addUpdateListener { near(it.animatedValue as Float, e.x, e.y) } }.start(); return true
+            }
+            override fun onScroll(a: MotionEvent?, b: MotionEvent, dx: Float, dy: Float): Boolean { if (zoomed) { ox -= dx; oy -= dy; hold(); invalidate() }; return true }
+        })
+        private fun near(to: Float, fx: Float, fy: Float) { val z = to.coerceIn(.8f, 9f); val k = z / zoom; val cx = fx - width / 2f; val cy = fy - height / 2f; ox = cx - (cx - ox) * k; oy = cy - (cy - oy) * k; zoom = z; if (z <= 1f) { ox = 0f; oy = 0f } else hold(); invalidate() }
+        private fun hold() { val g = pic ?: return; val k = minOf(width.toFloat() / g.intrinsicWidth, height.toFloat() / g.intrinsicHeight) * zoom; val mx = maxOf(0f, (g.intrinsicWidth * k - width) / 2); val my = maxOf(0f, (g.intrinsicHeight * k - height) / 2); ox = ox.coerceIn(-mx, mx); oy = oy.coerceIn(-my, my) }
+        override fun onTouchEvent(e: MotionEvent): Boolean { pinch.onTouchEvent(e); if (!pinch.isInProgress) taps.onTouchEvent(e); if (zoomed) parent?.requestDisallowInterceptTouchEvent(true); return true }
+
+        // ---- Playing ----
+        fun toggle() { if (item.kind == Kind.IMAGE) return; if (playing) { player?.pause(); wants = false; quietFocus() } else { wants = true; if (ready) begin() else prepare() }; transport.tell() }
+        private fun prepare() {
+            if (player != null) return
+            player = MediaPlayer().apply {
+                setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(if (item.kind == Kind.VIDEO) AudioAttributes.CONTENT_TYPE_MOVIE else AudioAttributes.CONTENT_TYPE_MUSIC).build())
+                setOnPreparedListener { ready = true; vw = videoWidth; vh = videoHeight; shape(); if (wants) begin(); transport.tell() }
+                setOnVideoSizeChangedListener { _, a, b -> vw = a; vh = b; shape() }
+                setOnCompletionListener { wants = false; quietFocus(); transport.tell() }
+                setOnErrorListener { _, _, _ -> ready = false; wants = false; transport.say("This couldn't be played here"); player?.release(); player = null; transport.tell(); true }
+                surface?.let { setSurface(it) }
+                runCatching { setDataSource(item.path); prepareAsync() }.onFailure { transport.say("This couldn't be played here"); release(); player = null }
+            }
+        }
+        private fun begin() { if (!askFocus(this)) return; player?.start(); texture?.animate()?.alpha(1f)?.setDuration(90)?.withEndAction { invalidate() }?.start(); transport.tell() }
+        fun seek(ms: Int) { if (!ready) { prepare(); return }; player?.seekTo(ms.toLong(), MediaPlayer.SEEK_CLOSEST) }
+        private fun shape() { val t = texture ?: return; if (vw == 0 || width == 0) return; val k = minOf(width.toFloat() / vw, height.toFloat() / vh); t.setTransform(Matrix().apply { setScale(vw * k / width, vh * k / height, width / 2f, height / 2f) }) }
+        override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) { super.onSizeChanged(w, h, ow, oh); zoom = 1f; ox = 0f; oy = 0f; post { shape() } }
+        fun rest() { if (playing) { player?.pause(); wants = false; quietFocus() }; zoom = 1f; ox = 0f; oy = 0f; invalidate(); transport.tell() }
+        fun leave() { wants = false; if (playing) quietFocus(); player?.release(); player = null; ready = false; surface?.release(); surface = null; (pic as? Animatable)?.stop() }
+        override fun onSurfaceTextureAvailable(s: SurfaceTexture, w: Int, h: Int) { surface = Surface(s); player?.setSurface(surface); shape() }
+        override fun onSurfaceTextureSizeChanged(s: SurfaceTexture, w: Int, h: Int) { shape() }
+        override fun onSurfaceTextureDestroyed(s: SurfaceTexture): Boolean { player?.setSurface(null); surface?.release(); surface = null; return true }
+        override fun onSurfaceTextureUpdated(s: SurfaceTexture) {}
+    }
+
+    // ---- Sharing the speaker -----------------------------------------------------------------------------
+
+    private val audio = act.getSystemService(AudioManager::class.java)
+    private var focus: AudioFocusRequest? = null
+    /** Music playing elsewhere pauses for this, and this pauses for a call. */
+    private fun askFocus(p: Page): Boolean {
+        val f = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN).setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).build()).setOnAudioFocusChangeListener { if (it < 0 && p.playing) p.toggle() }.build()
+        quietFocus(); focus = f; return audio.requestAudioFocus(f) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+    }
+    private fun quietFocus() { focus?.let { audio.abandonAudioFocusRequest(it) }; focus = null }
+
+    /** Play, how far, how long, and a line to drag along. Only for what plays. */
+    private inner class Transport : LinearLayout(act) {
+        private var page: Page? = null
+        val used get() = page != null && page?.item?.kind != Kind.IMAGE
+        var busy = false; private set
+        private val play = MarkView(act, Mark.PLAY, "Play", true) { page?.toggle() }
+        private val spent = act.text("0:00", 13.5f, Kit.Fixed.IVORY, 500); private val whole = act.text("", 13.5f, 0xFFB9BDB4.toInt(), 500)
+        private val line = object : View(act) {
+            val p = Paint(Paint.ANTI_ALIAS_FLAG); var k = 0f
+            init { contentDescription = "How far through" }
+            override fun onDraw(c: Canvas) { val y = height / 2f; val a = 9 * d; val b = width - 9 * d; p.strokeCap = Paint.Cap.ROUND; p.strokeWidth = 4 * d; p.color = 0x40F6F1E6; c.drawLine(a, y, b, y, p); p.color = Kit.Fixed.CHAMPAGNE; val x = a + (b - a) * k; c.drawLine(a, y, x, y, p); c.drawCircle(x, y, (if (busy) 9 else 7) * d, p) }
+            override fun onTouchEvent(e: MotionEvent): Boolean {
+                val f = page ?: return false
+                when (e.actionMasked) { MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> { busy = true; parent.requestDisallowInterceptTouchEvent(true); k = ((e.x - 9 * d) / (width - 18 * d)).coerceIn(0f, 1f); f.seek((f.length * k).toInt()); spent.text = Words.time((f.length * k).toInt()); invalidate() }; else -> { busy = false; invalidate() } }
+                return true
+            }
+        }
+        init {
+            gravity = Gravity.CENTER_VERTICAL; background = shade(false)
+            addView(play, LayoutParams(act.px(56), act.px(56))); addView(spent, LayoutParams(-2, -2).apply { marginStart = act.px(8) }); addView(line, LayoutParams(0, act.px(48), 1f).apply { marginStart = act.px(4); marginEnd = act.px(4) }); addView(whole)
+        }
+        private val beat = object : Runnable { override fun run() { tell(); if (page?.playing == true) postDelayed(this, 250) } }
+        fun follow(p: Page?) { page = p; visibility = if (used && bars) VISIBLE else GONE; line.k = 0f; tell() }
+        fun say(s: String) { whole.text = s }
+        fun tell() {
+            val f = page ?: return; if (!used) return
+            play.show(if (f.playing) Mark.PAUSE else Mark.PLAY, if (f.playing) "Pause" else "Play")
+            if (!busy && f.length > 0) { line.k = f.spot.toFloat() / f.length; spent.text = Words.time(f.spot); whole.text = Words.time(f.length); line.invalidate() }
+            removeCallbacks(beat); if (f.playing) postDelayed(beat, 250)
+        }
+    }
+
+    companion object { private val decoding = Executors.newFixedThreadPool(2) }
+}

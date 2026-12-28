@@ -26,7 +26,7 @@ object Reader {
         object : java.util.concurrent.LinkedBlockingDeque<Runnable>() { override fun offer(e: Runnable) = offerFirst(e) }) { Thread(it, "thumbs").apply { priority = Thread.MIN_PRIORITY + 1 } }
 
     val HOME: File get() = Environment.getExternalStorageDirectory()
-    fun title(path: String) = when (path) { HOME.path -> "Phone"; Pane.BIN -> "Bin"; Pane.TWINS -> "Copies"; else -> path.substringAfterLast('/') }
+    fun title(path: String) = when (path) { HOME.path -> "Phone"; Pane.BIN -> "Bin"; Pane.TWINS -> "Copies"; else -> Sets.names[path] ?: path.substringAfterLast('/') }
     fun later(f: () -> Unit) = reading.execute(f)
 
     /** What is in [dir], unsorted; null when Android keeps it closed or it has gone. */
@@ -78,7 +78,7 @@ object Reader {
     private val asked = ConcurrentHashMap<String, MutableList<(Bitmap?) -> Unit>>()
 
     private fun key(i: Item, px: Int) = "${i.path}|${i.date}|${i.size}|$px"
-    fun drawn(i: Item) = when (i.kind) { Kind.IMAGE, Kind.VIDEO, Kind.AUDIO, Kind.PDF, Kind.APP -> true; else -> false }
+    fun drawn(i: Item) = i.path.startsWith(Apps.AT) || when (i.kind) { Kind.IMAGE, Kind.VIDEO, Kind.AUDIO, Kind.PDF, Kind.APP -> true; else -> false }
     fun ready(i: Item, px: Int): Bitmap? = small[key(i, px)]
 
     /** Asks for [i]'s picture about [px] across. Files with none (a letter, a zip) are never asked for twice. */
@@ -97,6 +97,7 @@ object Reader {
 
     private fun make(c: Context, i: Item, px: Int): Bitmap? {
         val f = File(i.path)
+        if (i.path.startsWith(Apps.AT)) return icon(c.packageManager.getApplicationIcon(i.path.removePrefix(Apps.AT)), px)
         return when (i.kind) {
             Kind.IMAGE -> ImageDecoder.decodeBitmap(ImageDecoder.createSource(f)) { d, info, _ ->
                 val s = info.size; val k = px.toFloat() / minOf(s.width, s.height)
@@ -109,10 +110,12 @@ object Reader {
                 val h = (px.toFloat() * p.height / p.width).toInt().coerceIn(px / 2, px * 2)
                 Bitmap.createBitmap(px, h, Bitmap.Config.ARGB_8888).also { it.eraseColor(-1); p.render(it, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY) }
             } } }
-            Kind.APP -> c.packageManager.getPackageArchiveInfo(i.path, 0)?.applicationInfo?.let { a -> a.sourceDir = i.path; a.publicSourceDir = i.path; val d = a.loadIcon(c.packageManager); Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888).also { b -> d.setBounds(0, 0, px, px); d.draw(android.graphics.Canvas(b)) } }
+            Kind.APP -> c.packageManager.getPackageArchiveInfo(i.path, 0)?.applicationInfo?.let { a -> a.sourceDir = i.path; a.publicSourceDir = i.path; icon(a.loadIcon(c.packageManager), px) }
             else -> null
         }
     }
+
+    private fun icon(d: android.graphics.drawable.Drawable, px: Int) = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888).also { b -> d.setBounds(0, 0, px, px); d.draw(android.graphics.Canvas(b)) }
 
     fun quieten() { small.trimToSize(small.maxSize() / 3) }
 }
@@ -139,11 +142,14 @@ object Words {
     }
 
     /** The order a folder is in, in words: "smallest first". */
-    fun order(l: Look) = when (l.by) { By.NAME -> if (l.up) "A to Z" else "Z to A"; By.SIZE -> if (l.up) "smallest first" else "largest first"; By.TYPE -> if (l.up) "by kind, A to Z" else "by kind, Z to A"; By.TAKEN -> if (l.up) "first taken first" else "last taken first"; By.DATE -> if (l.up) "oldest first" else "newest first" }
+    fun order(l: Look) = when (l.by) { By.NAME -> if (l.up) "A to Z" else "Z to A"; By.SIZE -> if (l.up) "smallest first" else "largest first"; By.TYPE -> if (l.up) "by type, A to Z" else "by type, Z to A"; By.TAKEN -> if (l.up) "first taken first" else "last taken first"; By.DATE -> if (l.up) "oldest first" else "newest first" }
     fun count(n: Int, one: String) = "$n $one${if (n == 1) "" else "s"}"
     fun kind(i: Item) = i.kind.let { k -> if (k == Kind.TEXT && Kind.ending(i.name) == "txt") "Text" else k.word }
     fun moment(ms: Long) = if (ms <= 0) "Never" else day(ms) + java.time.Instant.ofEpochMilli(ms).atZone(java.time.ZoneId.systemDefault()).format(java.time.format.DateTimeFormatter.ofPattern(", HH:mm", java.util.Locale.UK))
     fun time(ms: Int): String { val s = ms / 1000; return if (s >= 3600) "%d:%02d:%02d".format(s / 3600, s / 60 % 60, s % 60) else "%d:%02d".format(s / 60, s % 60) }
+
+    /** How long a job still has, as a person would put it. */
+    fun left(ms: Long): String { val s = (ms + 999) / 1000; return if (s < 60) "about $s s left" else if (s < 3600) "about ${(s + 30) / 60} min left" else "over an hour left" }
 
     fun under(i: Item) = "${size(i.size)}, ${day(i.date)}"
 }

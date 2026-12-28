@@ -33,6 +33,8 @@ class Hands(private val bin: File, private val now: () -> Long = System::current
     /** Told how far a job has got, and asked whether to go on. */
     interface Watch {
         fun at(index: Int, of: Int, name: String) {}
+        /** [n] more bytes dealt with. */
+        fun moved(n: Long) {}
         val stop: Boolean get() = false
     }
     private object Quiet : Watch
@@ -102,7 +104,7 @@ class Hands(private val bin: File, private val now: () -> Long = System::current
                 while (true) {
                     if (w.stop) throw Stopped()
                     val n = i.read(buf); if (n < 0) break
-                    read.update(buf, 0, n); o.write(buf, 0, n)
+                    read.update(buf, 0, n); o.write(buf, 0, n); w.moved(n / 2L)
                 }
                 o.flush(); o.fd.sync()
             }
@@ -114,11 +116,11 @@ class Hands(private val bin: File, private val now: () -> Long = System::current
     /** A file's fingerprint: two files with the same one hold the same bytes. */
     fun print(f: File, w: Watch = Quiet): ByteArray {
         val d = MessageDigest.getInstance("SHA-256"); val buf = ByteArray(1 shl 18)
-        FileInputStream(f).use { i -> while (true) { if (w.stop) throw Stopped(); val n = i.read(buf); if (n < 0) break; d.update(buf, 0, n) } }
+        FileInputStream(f).use { i -> while (true) { if (w.stop) throw Stopped(); val n = i.read(buf); if (n < 0) break; d.update(buf, 0, n); w.moved(n / 2L) } }
         return d.digest()
     }
 
-    private fun weigh(f: File): Long = if (f.isDirectory) f.listFiles().orEmpty().sumOf { weigh(it) } else f.length()
+    fun weigh(f: File): Long = if (f.isDirectory) f.listFiles().orEmpty().sumOf { weigh(it) } else f.length()
 
     // ---- Names ------------------------------------------------------------------------------------
 
@@ -164,7 +166,7 @@ class Hands(private val bin: File, private val now: () -> Long = System::current
             while (true) {
                 if (w.stop) throw Stopped()
                 val n = fill(i, x); val m = fill(j, y)
-                if (n != m) return false; if (n == 0) return true
+                w.moved(n.toLong()); if (n != m) return false; if (n == 0) return true
                 for (k in 0 until n) if (x[k] != y[k]) return false
             }
         } }
@@ -242,7 +244,14 @@ class Hands(private val bin: File, private val now: () -> Long = System::current
     }
 
     /** The only thing in Schedario that deletes for good. */
-    fun forget(b: List<Binned>) = b.forEach { File(bin, it.id).deleteRecursively() }
+    fun forget(b: List<Binned>, w: Watch = Quiet) {
+        for ((i, x) in b.withIndex()) {
+            if (w.stop) return; w.at(i, b.size, x.file.name)
+            // File by file, so a large folder shows how far it has got and can be stopped; its note goes last, so what's left can still be put back
+            x.file.walkBottomUp().forEach { f -> if (w.stop) return; val n = if (f.isFile) f.length() else 0L; f.delete(); w.moved(n) }
+            File(bin, x.id).deleteRecursively()
+        }
+    }
 
     // ---- Undo ---------------------------------------------------------------------------------------
 

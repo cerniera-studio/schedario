@@ -19,6 +19,15 @@ object Phone {
     @Volatile var binned: List<Hands.Binned> = emptyList(); private set
     @Volatile var binWeights: Map<String, Long> = emptyMap(); private set
     val binSize get() = binWeights.values.sum()
+    /** The files by type, and what could go: as they are, or as they were last time until the phone has been read. */
+    @Volatile var lots: Map<String, Lot> = emptyMap(); private set
+    /** What Clear out comes to, the bin, the cache and the unused apps with it. */
+    @Volatile private var piled = 0L
+    val worth get() = piled + binSize + Apps.cache + Apps.unused.sumOf { it.size }
+    /** His own newest pictures and films, for Home. */
+    val latest get() = (lots[Sets.PHOTOS]?.top.orEmpty() + lots[Sets.FILMS]?.top.orEmpty()).filter { !it.path.contains("/Android/") }.sortedByDescending { it.date }.take(4).map { it.item() }
+    /** All of his files together. */
+    val files get() = snap?.let { it.totals[it.home]?.size } ?: last.values.sumOf { it.size }
 
     private val work = Executors.newSingleThreadExecutor { Thread(it, "phone").apply { priority = Thread.MIN_PRIORITY + 2 } }
     private val copying = Executors.newSingleThreadExecutor { Thread(it, "copies").apply { priority = Thread.MIN_PRIORITY } }
@@ -34,7 +43,11 @@ object Phone {
         if (::app.isInitialized) return; app = c.applicationContext; hands = h; binAt = bin.path
         // As it was last time, so the lines hang at once instead of waiting to be weighed
         last = runCatching { File(app.filesDir, "weights").readLines().mapNotNull { l -> l.split("\t").takeIf { it.size == 4 }?.let { it[0] to Total(it[1].toLong(), it[2].toInt(), it[3].toLong()) } }.toMap() }.getOrDefault(emptyMap())
+        lots = Sets.read(File(app.filesDir, "lots")); apps()
     }
+
+    /** The apps, for Clear out: read when it opens and whenever he comes back to it. */
+    fun apps() { if (::app.isInitialized) copying.execute { runCatching { Apps.read(app) }; tell() } }
 
     fun total(path: String): Total? = (snap?.let { return it.totals[path] }) ?: last[path]
 
@@ -54,9 +67,10 @@ object Phone {
     }
 
     private fun took(s: Snap) {
-        snap = s; runCatching { File(app.filesDir, "weights").writeText(s.totals.filter { (k, _) -> k.substringBeforeLast('/') == s.home }.map { (k, t) -> "$k\t${t.size}\t${t.files}\t${t.newest}" }.joinToString("\n")) }
-        twins = twins.map { g -> g.filter { File(it.path).exists() } }.filter { it.size > 1 }; tell(); copies()
+        val l = Sets.of(s); snap = s; lots = l; runCatching { File(app.filesDir, "lots").writeText(Sets.save(l)) }; runCatching { File(app.filesDir, "weights").writeText(s.totals.filter { (k, _) -> k.substringBeforeLast('/') == s.home }.map { (k, t) -> "$k\t${t.size}\t${t.files}\t${t.newest}" }.joinToString("\n")) }
+        twins = twins.map { g -> g.filter { File(it.path).exists() } }.filter { it.size > 1 }; pile(); tell(); copies()
     }
+    private fun pile() { piled = Sets.worth(lots, twins.flatMap { it.drop(1) }) }
     private fun tell() = Reader.main.post { heard?.invoke() }
 
     /** A job was done: only what it touched is read again. */
@@ -82,7 +96,7 @@ object Phone {
             val most = if (all || app.getSystemService(BatteryManager::class.java).isCharging) Long.MAX_VALUE else 64_000_000L
             val g = runCatching { finder.find(s, most, { hands.print(it, object : Hands.Watch { override val stop get() = mine != hunt }) }) { mine != hunt } }.getOrNull()
             if (mine != hunt) return@execute; looking = false
-            if (g != null) { twins = g.map(::kept); waiting = finder.waiting; runCatching { File(app.filesDir, "prints").writeText(finder.kept.entries.joinToString("\n") { "${it.key}\t${it.value}" }) } }
+            if (g != null) { twins = g.map(::kept); pile(); waiting = finder.waiting; runCatching { File(app.filesDir, "prints").writeText(finder.kept.entries.joinToString("\n") { "${it.key}\t${it.value}" }) } }
             tell()
         }
     }
@@ -93,25 +107,11 @@ object Phone {
     // ---- What the figures mean ------------------------------------------------------------------------------------
 
     fun free() = runCatching { StatFs(Reader.HOME.path).availableBytes }.getOrDefault(0L)
-    private fun whole() = runCatching { StatFs(Reader.HOME.path).totalBytes }.getOrDefault(1L)
     fun share(b: Long): String { val k = b * 100.0 / maxOf(1L, whole()); return if (k < .1) "under 0.1%" else String.format(java.util.Locale.UK, "%.1f%%", k) }
 
-    /** Not only a figure, but what it means for him (as Riserva does). [room]: how much is left; else what takes the most. */
-    fun headline(room: Boolean): Triple<String, String, String> {
-        val free = free(); val s = snap
-        if (!room && s != null) {
-            val top = s.totals.filterKeys { it.substringBeforeLast('/') == s.home }.maxByOrNull { it.value.size }; val all = s.totals[s.home]?.size ?: 0L
-            if (top != null && all > 0) return Triple("${Math.round(top.value.size * 100.0 / all)}%", "is ${Reader.title(top.key)}", "Its line hangs deepest, at ${Words.size(top.value.size)}")
-        }
-        val gb = free >= 1_000_000_000; val fig = if (gb) String.format(java.util.Locale.UK, if (free >= 100_000_000_000) "%.0f" else "%.1f", free / 1e9) else Math.round(free / 1e6).toString()
-        val pics = s?.all?.filter { !it.dir && !it.hid && it.size > 200_000 && Kind.of(it.name) == Kind.IMAGE }?.sortedByDescending { it.date }?.take(500).orEmpty()
-        val each = if (pics.isEmpty()) 0L else pics.sumOf { it.size } / pics.size
-        val say = when {
-            s == null -> "Weighing what's on the phone"
-            free < whole() / 10 && binSize > 200_000_000 -> "Emptying the bin gives back ${Words.size(binSize)}"
-            each > 0 -> "Room for about ${Hang.about(free / each)} more photos like yours"
-            else -> "${Words.count(s.totals[s.home]?.files ?: 0, "file")}, weighing ${Words.size(s.totals[s.home]?.size ?: 0L)}"
-        }
-        return Triple(fig, if (gb) "GB free" else "MB free", say)
-    }
+    fun whole() = runCatching { StatFs(Reader.HOME.path).totalBytes }.getOrDefault(1L)
+    /** The figure on Home, and its unit. */
+    fun left(b: Long = free()) = if (b >= 1_000_000_000) String.format(java.util.Locale.UK, if (b >= 100_000_000_000) "%.0f" else "%.1f", b / 1e9) to "GB free" else Math.round(b / 1e6).toString() to "MB free"
+    /** What the space left means for him: about how many more like his own (as Riserva does). */
+    fun more(id: String): String { val each = lots[id]?.each ?: 0L; return if (each <= 0) (if (read) "none yet" else "") else "room for " + Hang.about(free() / each) }
 }

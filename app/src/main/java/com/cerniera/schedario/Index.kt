@@ -35,7 +35,7 @@ class Snap(val home: String, val all: List<Leaf>) {
     fun top(path: String): String { val rest = path.removePrefix("$home/"); return "$home/" + rest.substringBefore('/') }
     fun under(path: String) = all.filter { !it.dir && it.path.startsWith("$path/") }
 
-    /** The newest [n] files in each folder of the first page: what hangs in its line. */
+    /** The newest [n] files in each folder of the first page: what its pack of cards is made of. */
     val newest: Map<String, List<Leaf>> by lazy {
         val m = HashMap<String, ArrayList<Leaf>>()
         for (l in all) if (!l.dir && !l.hid) {
@@ -54,7 +54,7 @@ class Snap(val home: String, val all: List<Leaf>) {
     }
 
     companion object {
-        const val SHOWN = 7
+        const val SHOWN = 24
 
         /** Everything at and below [from]. What Android keeps closed is stepped over, not stopped at. */
         fun walk(from: File, home: String, bin: String, stop: () -> Boolean = { false }): List<Leaf> {

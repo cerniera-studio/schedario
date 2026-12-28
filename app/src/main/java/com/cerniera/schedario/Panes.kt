@@ -4,7 +4,6 @@ import android.app.Activity
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
-import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.RectF
 import android.os.SystemClock
@@ -23,7 +22,7 @@ import kotlin.math.hypot
 import kotlin.math.sqrt
 
 /**
- * The two panels and the crease between them, which holds every line up.
+ * The two panels and the crease between them, which every pack runs to.
  *
  * Main screen: a panel either side of the crease; turned, one above and one below. Cover: one at a time,
  * the right one first (the cover lies over the main screen's right half), and a swipe to the other
@@ -34,8 +33,8 @@ class Panes(private val act: Activity, host: Pane.Host, private val calls: Calls
     interface Calls {
         /** A carried pile let go over a folder, or the bin. */
         fun drop(what: List<Item>, into: String)
-        /** Picked up and put straight down again: chosen instead. */
-        fun choose(p: Pane, i: Item)
+        /** The menu gives way while what it's for is carried, and comes back if that goes nowhere. */
+        fun hush(p: Pane, yes: Boolean)
         /** Why this can't be carried, or null. */
         fun stays(what: List<Item>): String?
         fun turned()
@@ -76,7 +75,6 @@ class Panes(private val act: Activity, host: Pane.Host, private val calls: Calls
             // Two small steps rather than one long one: springs stay true when a frame is late
             val n = if (dt > .012f) 2 else 1; dt /= n; repeat(n) { panes.forEach { live = it.step(dt) || live } }
             carried?.let { it.step(dt * n); live = true }
-            crossing?.let { if (t - it.start > it.long) crossing = null else live = true; invalidate() }
             panes.forEach { if (it.visibility == VISIBLE) it.paint() }
             if (live) need() else last = 0L
         }
@@ -100,8 +98,8 @@ class Panes(private val act: Activity, host: Pane.Host, private val calls: Calls
         val w = MeasureSpec.getSize(ws); val h = MeasureSpec.getSize(hs); val m = choose(w, h); if (m != mode) { mode = m; stop() }
         val one = mode == Mode.ONE; val pw = if (mode == Mode.SIDE) w / 2 else w; val ph = if (mode == Mode.STACK) h / 2 else h
         panes.forEachIndexed { i, p ->
-            p.withGear(one || i == if (mode == Mode.STACK) 0 else 1); p.leads = one || i == 0
-            p.arrange(Rect(if (mode == Mode.SIDE && i == 1) 0 else bars.left, if (mode == Mode.STACK && i == 1) 0 else bars.top, if (mode == Mode.SIDE && i == 0) 0 else bars.right, if (mode == Mode.STACK && i == 0) 0 else bars.bottom), one, if (mode == Mode.STACK && i == 0) maxOf(0, ime - h / 2) else ime)
+            p.withGear(one || i == if (mode == Mode.STACK) 0 else 1)
+            p.arrange(Rect(if (mode == Mode.SIDE && i == 1) 0 else bars.left, if (mode == Mode.STACK && i == 1) 0 else bars.top, if (mode == Mode.SIDE && i == 0) 0 else bars.right, if (mode == Mode.STACK && i == 0) 0 else bars.bottom), one, mode == Mode.STACK, if (mode == Mode.STACK && i == 0) maxOf(0, ime - h / 2) else ime)
             p.measure(MeasureSpec.makeMeasureSpec(if (mode == Mode.SIDE && i == 1) w - pw else pw, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(if (mode == Mode.STACK && i == 1) h - ph else ph, MeasureSpec.EXACTLY))
         }
         low.measure(MeasureSpec.makeMeasureSpec(minOf((if (mode == Mode.SIDE) pw else w - bars.left - bars.right) - act.px(24), act.px(520)), MeasureSpec.EXACTLY), MeasureSpec.UNSPECIFIED)
@@ -172,7 +170,7 @@ class Panes(private val act: Activity, host: Pane.Host, private val calls: Calls
         val dx = e.x - g.x0; val dy = e.y - g.y0; if (hypot(dx, dy) < slop) return false
         if (abs(dx) < abs(dy) * 1.05f) { drag = null; return false }
         // It starts from where the finger is now, less only the slop, so a quick swipe loses nothing
-        g.on = true; g.x0 += if (dx > 0) slop else -slop; panes.forEach { it.lines.letGo() }; return true
+        g.on = true; g.x0 += if (dx > 0) slop else -slop; panes.forEach { it.deck.letGo() }; return true
     }
 
     @android.annotation.SuppressLint("ClickableViewAccessibility")
@@ -192,26 +190,16 @@ class Panes(private val act: Activity, host: Pane.Host, private val calls: Calls
 
     // ---- The crease ------------------------------------------------------------------------------------------------------------
 
-    private class Crossing(val a: Float, val b: Float, val start: Long, val long: Long)
-    private var crossing: Crossing? = null
     private val p = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
 
     override fun dispatchDraw(c: Canvas) {
         super.dispatchDraw(c); p.reset(); p.isAntiAlias = true; p.color = Kit.CHAMPAGNE; val w = width.toFloat(); val h = height.toFloat()
         when (mode) { Mode.ONE -> if (x > 0f && x < w) c.drawRect(x - .6f * d, 0f, x + .6f * d, h, p); Mode.SIDE -> { val m = right.left.toFloat(); c.drawRect(m - .6f * d, 0f, m + .6f * d, h, p) }; Mode.STACK -> { val m = right.top.toFloat(); c.drawRect(0f, m - .6f * d, w, m + .6f * d, p) } }
-        crossing?.let { k -> val t = ((SystemClock.uptimeMillis() - k.start) / k.long.toFloat()); if (t > 0f && t < 1f) { fun e(v: Float): Float { return v * v * (3 - 2 * v) }; for (j in 0..5) { val y = k.a + (k.b - k.a) * e((t - j * .035f).coerceAtLeast(0f)); Skin.spark(c, right.left.toFloat(), y, (if (j == 0) 30 else 18 - 2 * j) * d, 1f - j * .15f) } } }
         carried?.draw(c)
     }
 
-    /** What has moved is seen to move: light runs along the line it left, by way of the crease, into the one that took it. */
-    fun flow(from: Pane, source: String?, into: String) {
-        val to = panes.firstOrNull { it !== from && !it.openNow && it.lines.rows.any { r -> r.path == into } } ?: panes.firstOrNull { !it.openNow && it.lines.rows.any { r -> r.path == into } } ?: return
-        if (still) return
-        if (mode == Mode.SIDE && to !== from) {
-            val a = from.crease(source) ?: (height * .5f); val b = to.crease(into) ?: return; from.run(if (from.openNow) null else source, if (from.side == 0) .1f else .9f, if (from.side == 0) 1f else 0f, 240)
-            crossing = Crossing(a, b, SystemClock.uptimeMillis() + 190, 270); to.run(into, if (to.side == 0) 1f else 0f, .5f, 330, 430); postDelayed({ to.ring(into) }, 650); need()
-        } else { to.run(into, .5f, null); postDelayed({ to.ring(into) }, 60) }
-    }
+    /** What has moved is seen to arrive: light runs along the line that took it. */
+    fun flow(into: String) { if (!still) panes.forEach { if (!it.openNow || into == Pane.BIN) it.took(into) } }
 
     // ---- Carrying ----------------------------------------------------------------------------------------------------------------
 
@@ -221,9 +209,9 @@ class Panes(private val act: Activity, host: Pane.Host, private val calls: Calls
      */
     private inner class Carry(val what: List<Item>, val from: Pane, var fx: Float, var fy: Float) {
         inner class Card(var x: Float, var y: Float, val i: Item, val pic: android.graphics.Bitmap?) { var vx = 0f; var vy = 0f }
-        val total = what.sumOf { it.size }; val w = Hang.weight(total, maxOf(4_000_000_000L, from.lines.rows.maxOfOrNull { it.item.size } ?: 0L))
-        val cards = what.take(5).map { i -> Card(fx, fy, i, Reader.ready(i, Catena.PIC) ?: listOf(96, 128, 192, 256, 320, 384, 448, 512).firstNotNullOfOrNull { Reader.ready(i, it) }) }
-        var a = 0f; var va = 0f; var far = 0f; var on = false; var sx = fx; var sy = fy; var edgeAt = 0L; var key = ""; var since = 0L; var into: String? = null; var cell: Cell? = null; var pace = 0f; var ending = 0L; var ex = 0f; var ey = 0f; var told = false
+        val total = what.sumOf { it.size }; val w = Hang.weight(total, maxOf(4_000_000_000L, from.deck.rows.maxOfOrNull { it.item.size } ?: 0L))
+        val cards = what.take(5).map { i -> Card(fx, fy, i, Reader.ready(i, Deck.PIC) ?: listOf(96, 128, 192, 256, 320, 384, 448, 512).firstNotNullOfOrNull { Reader.ready(i, it) }) }
+        var a = 0f; var va = 0f; var far = 0f; var on = false; var sx = fx; var sy = fy; var edgeAt = 0L; var key = ""; var since = 0L; var into: String? = null; var cell: Cell? = null; var pace = 0f; var ending = 0L; var ex = 0f; var ey = 0f; var told = false; var way = ""; var edged = false
         val not = what.map { it.path }.toSet() + what[0].path.substringBeforeLast('/')
 
         fun step(dt: Float) {
@@ -232,48 +220,56 @@ class Panes(private val act: Activity, host: Pane.Host, private val calls: Calls
             if (ending > 0L) { tx = ex; ty = ey }
             cards.forEachIndexed { j, q -> val kk = if (j == 0) k * 1.8f else k * 1.2f; val dd = if (j == 0) dm * 1.4f else dm; q.vx += ((tx - q.x) * kk - q.vx * dd) * dt; q.vy += ((ty - q.y) * kk - q.vy * dd) * dt; q.x += q.vx * dt; q.y += q.vy * dt; tx = q.x + (if (j % 2 == 1) -5 else 6) * d; ty = q.y + (3 + 7 * w) * d }
             va += (((-cards[0].vx / d * .02f).coerceIn(-24f, 24f) - a) * k * .5f - va * dm * .5f) * dt; a += va * dt
-            // At speed only what matters is left on the page; still, it all comes back (Concentrato)
-            val calm = 1f - (pace / 1400f).coerceIn(0f, 1f); panes.forEach { it.lines.quiet += (calm - it.lines.quiet) * minOf(1f, dt * 9f) }; pace *= .9f; if (ending == 0L) watch()
+            if (ending == 0L) watch()
         }
 
         private val s = 74 * d; private val r = RectF(); private val src = Rect()
         fun draw(c: Canvas) {
             if (!on) return; val gone = if (ending == 0L) 0f else ((SystemClock.uptimeMillis() - ending) / 170f).coerceIn(0f, 1f); val k = 1f - .55f * gone; val lean = floatArrayOf(0f, -5f, 4f, -8f, 7f); val sv = if (gone > 0f) c.saveLayerAlpha(null, ((1 - gone) * 255).toInt()) else c.save()
             for (j in cards.indices.reversed()) { val q = cards[j]; c.save(); c.translate(q.x, q.y); c.rotate(a + lean[j]); c.scale(k, k); r.set(-s / 2, -s / 2, s / 2, s / 2)
-                p.reset(); p.isAntiAlias = true; p.setShadowLayer(12 * d, 0f, 6 * d, 0x80000000.toInt()); p.color = Kit.SURFACE; c.drawRoundRect(r, 6 * d, 6 * d, p); p.clearShadowLayer(); c.clipPath(Path().apply { addRoundRect(r, 6 * d, 6 * d, Path.Direction.CW) })
-                if (q.i.dir) { p.color = Kit.SURFACE; c.drawRect(r, p); val l = Strand().apply { x0 = r.left + 9 * d; x1 = r.right - 9 * d; y0 = r.top + 22 * d; y1 = y0; sag = 6 * d + 30 * d * w }; Skin.sling(c, l, here.lines.front, d, null, null); Skin.thread(c, l, d, Kit.CHAMPAGNE) } else Thing.draw(c, q.i, q.pic, RectF(r), src, p); c.restore() }
+                p.reset(); p.isAntiAlias = true; p.setShadowLayer(12 * d, 0f, 6 * d, 0x80000000.toInt()); p.color = Kit.SURFACE; c.drawRoundRect(r, 2 * d, 2 * d, p); p.clearShadowLayer(); c.clipRect(r)
+                if (q.i.dir) { p.color = Kit.SURFACE; c.drawRect(r, p); val t = r.height() * (.2f + .6f * w); Pack.body(c, r.left, r.right, r.bottom - t, t, q.i.path, here.deck.front, emptyList(), d); Pack.edge(c, r.left, r.right, r.bottom - t, d, Kit.CHAMPAGNE) } else Thing.draw(c, q.i, q.pic, RectF(r), src, p); c.restore() }
             if (gone == 0f) {
-                val t = act.ink(act.sp(14.5f), Kit.GROUND, 500); val say = into?.let { if (it == Pane.BIN) "Bin" else "Into ${Reader.title(it)}" } ?: "${if (what.size == 1) what[0].name else Words.count(what.size, "thing")}, ${Words.size(total)}"
+                val t = act.ink(act.sp(14.5f), Kit.GROUND, 500); val say = way.ifEmpty { null } ?: into?.let { if (it == Pane.BIN) "Into the bin" else "Into ${Reader.title(it)}" } ?: "${if (what.size == 1) what[0].name else Words.count(what.size, "thing")}, ${Words.size(total)}"
                 val word = android.text.TextUtils.ellipsize(say, t, minOf(width - 60 * d, 300 * d), android.text.TextUtils.TruncateAt.MIDDLE).toString(); val tw = t.measureText(word); val x = cards[0].x.coerceIn(tw / 2 + 24 * d, maxOf(tw / 2 + 24 * d, width - tw / 2 - 24 * d)); val y = maxOf(bars.top + 22 * d, cards[0].y - 62 * d)
-                p.reset(); p.isAntiAlias = true; p.color = Kit.CHAMPAGNE; c.drawRoundRect(x - tw / 2 - 14 * d, y - 16 * d, x + tw / 2 + 14 * d, y + 16 * d, 16 * d, 16 * d, p); c.drawText(word, x - tw / 2, y - (t.ascent() + t.descent()) / 2, t)
+                p.reset(); p.isAntiAlias = true; p.color = Kit.CHAMPAGNE; c.drawRoundRect(x - tw / 2 - 14 * d, y - 16 * d, x + tw / 2 + 14 * d, y + 16 * d, 2 * d, 2 * d, p); c.drawText(word, x - tw / 2, y - (t.ascent() + t.descent()) / 2, t)
             }
+            // At an edge that leads somewhere, the edge itself is lit
+            if (way.isNotEmpty() && gone == 0f) { p.reset(); p.color = Kit.CHAMPAGNE; val x = if (fx < width / 2f) 0f else width - 3 * d; c.drawRect(x, fy - 60 * d, x + 3 * d, fy + 60 * d, p) }
             c.restoreToCount(sv)
         }
 
-        /** Where it is held, and for how long: over a line, an open folder, the foot, or the cover's edge. */
+        /** Where it is held, and for how long: over a pack, an open folder, the bin, the foot, or an edge of the screen. */
         private fun watch() {
-            val now = SystemClock.uptimeMillis(); val pane = paneAt(fx, fy); var hit: String? = null; var over: Cell? = null
-            panes.forEach { q -> if (q.visibility != VISIBLE || q.openNow) q.lines.unaim() else { val r = q.lines.aim(fx - q.x, fy - q.y, not); if (q === pane && r != null && (r.bin || r.item.dir)) hit = r.path } }
-            if (pane != null && pane.openNow && pane.seek == null) { val b = pane.listBox; val lx = fx - pane.x - b.left; val ly = fy - pane.y - b.top; if (b.contains((fx - pane.x).toInt(), (fy - pane.y).toInt())) over = pane.cellAt(lx, ly)?.takeIf { it.item?.dir == true && it.item!!.path !in not } }
+            val now = SystemClock.uptimeMillis(); val pane = paneAt(fx.coerceIn(1f, width - 1f), fy.coerceIn(1f, height - 1f)); var hit: String? = null; var over: Cell? = null; val lx = fx - (pane?.x ?: 0f); val ly = fy - (pane?.y ?: 0f)
+            // The inner edge turns to the other panel; the outer one goes up a folder (Mechack, 28 Dec 2026: "Yes that's correct")
+            val l = fx < 26 * d; val r = fx > width - 26 * d; val other = mode == Mode.ONE && !gliding && (if (this@Panes.now == 0) r else l)
+            val out = !other && pane != null && pane.openNow && pane.seek == null && (when (mode) { Mode.ONE -> if (this@Panes.now == 0) l else r; Mode.SIDE -> if (pane.side == 0) l else r; else -> l })
+            val bin = !other && !out && pane != null && pane.overTray(lx, ly)
+            panes.forEach { q -> q.tray.offered = bin && q === pane; if (q.visibility != VISIBLE || q.openNow || other || out || bin) q.deck.unaim() else { val a = q.deck.aim(fx - q.x, fy - q.y, not); if (q === pane && a != null) hit = a.path } }
+            if (!other && !out && !bin && pane != null && pane.openNow && pane.seek == null && pane.real) { val b = pane.listBox; if (b.contains(lx.toInt(), ly.toInt())) over = pane.cellAt(lx - b.left, ly - b.top)?.takeIf { it.item?.dir == true && it.item!!.path !in not } }
             if (over !== cell) { cell?.offered = false; over?.offered = true; cell = over }
-            val lip = hit == null && over == null && pane != null && pane.overLip(fx - pane.x, fy - pane.y)
-            val edge = if (mode != Mode.ONE || gliding) -1 else if (fx < 28 * d && this@Panes.now == 1) 0 else if (fx > width - 28 * d && this@Panes.now == 0) 1 else -1
-            val whole = pane?.takeIf { hit == null && over == null && !lip && it.openNow && it.seek == null && !it.shut && it.path != Pane.TWINS && it.path !in not }
-            into = hit ?: over?.item?.path ?: whole?.path
-            val k = "${pane?.side}|$into|$lip|$edge"; if (k != key) { key = k; since = now; if (into != null) performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK) }
+            val lip = !other && !out && !bin && pane != null && pane.overFoot(lx, ly); val drawer = !other && !out && !bin && pane != null && pane.home && pane.deck.overDrawer(ly)
+            val whole = pane?.takeIf { !other && !out && !bin && hit == null && over == null && !lip && it.openNow && it.seek == null && !it.shut && it.real && it.path !in not }
+            into = if (bin) Pane.BIN else hit ?: over?.item?.path ?: whole?.path
+            way = if (other) "To ${panes[1 - this@Panes.now].says}" else if (out) pane!!.path.let { p -> if (!pane.real || java.io.File(p).parent == Reader.HOME.path) "Up to ${pane.deck.cut.word}" else "Up to ${Reader.title(java.io.File(p).parent!!)}" } else ""
+            val k = "${pane?.side}|$into|$lip|$drawer|$way"; if (k != key) { since = if (way.isNotEmpty() && edged && since > now) since else now; edged = way.isNotEmpty(); key = k; if (into != null && !bin) performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK) }
             val age = now - since
-            if (edge >= 0 && age > 260) { since = now + 600; settle(edge) }
+            if (other && age > 260) { since = now + 600; performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK); settle(1 - this@Panes.now) }
+            // After one folder it waits longer before another, or resting there would climb straight past where he meant
+            if (out && age > 420) { since = now + 800; performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK); pane!!.up() }
             if (lip && age > 420) { since = now + 100_000; pane!!.go(Reader.HOME.path) }
+            if (drawer && age > 250) { since = now + 1000; pane!!.pull(true) }
             // Waited over, a folder opens, so a file can go deeper without being put down
-            if ((hit != null && hit != Pane.BIN || over != null) && age > 900) { since = now + 100_000; val t = into!!; panes.forEach { it.lines.unaim() }; pane!!.go(t) }
-            if (pane != null) { val b = pane.listBox; val y = fy - pane.y; val by = if (y < b.top + 44 * d) (y - b.top - 44 * d) / 7f else if (y > b.bottom - 44 * d) (y - b.bottom + 44 * d) / 7f else 0f; if (by != 0f && !lip) { if (pane.openNow) { if (pane.grid.canScrollVertically(if (by < 0) -1 else 1)) pane.grid.scrollListBy(by.toInt()) } else pane.lines.nudge(by) } }
+            if ((hit != null || over != null) && age > 900) { since = now + 400; val t = into!!; panes.forEach { it.deck.unaim() }; pane!!.go(t) }
+            if (pane != null && !other && !out && !bin) { val b = if (pane.openNow) pane.listBox else Rect(0, pane.deck.top.toInt(), pane.width, pane.deck.bottom.toInt()); val by = if (ly < b.top + 44 * d) (ly - b.top - 44 * d) / 7f else if (ly > b.bottom - 44 * d && ly < b.bottom) (ly - b.bottom + 44 * d) / 7f else 0f; if (by != 0f && !lip) { if (pane.openNow) { if (pane.grid.canScrollVertically(if (by < 0) -1 else 1)) pane.grid.scrollListBy(by.coerceIn(-9 * d, 9 * d).toInt()) } else pane.deck.nudge(by.coerceIn(-9 * d, 9 * d)) } }
         }
     }
     private var carried: Carry? = null
     val carrying get() = carried?.on == true
 
     /** Picks up [what] at a point in [from]. The rest of this touch belongs to the pile. */
-    fun lift(what: List<Item>, from: Pane, px: Float, py: Float) { performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); stop(); from.lines.letGo(); carried = Carry(what, from, from.x + px, from.y + py) }
+    fun lift(what: List<Item>, from: Pane, px: Float, py: Float) { performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); stop(); from.deck.letGo(); carried = Carry(what, from, from.x + px, from.y + py) }
 
     override fun dispatchTouchEvent(e: MotionEvent): Boolean {
         val c = carried?.takeIf { it.ending == 0L } ?: return super.dispatchTouchEvent(e)
@@ -289,19 +285,21 @@ class Panes(private val act: Activity, host: Pane.Host, private val calls: Calls
 
     private fun carry(c: Carry, e: MotionEvent) {
         c.pace = maxOf(c.pace, hypot(e.x - c.fx, e.y - c.fy) / d * 60); c.fx = e.x; c.fy = e.y; c.far = maxOf(c.far, hypot(e.x - c.sx, e.y - c.sy))
-        if (!c.on && c.far > slop) { if (c.told) return; calls.stays(c.what)?.let { c.told = true; low.post { said(it) }; return }; c.on = true; val set = c.what.map { it.path }.toSet(); c.from.cells().forEach { it.lifted = it.item?.path in set } }
+        if (!c.on && c.far > slop) { if (c.told) return; calls.stays(c.what)?.let { c.told = true; low.post { said(it) }; return }; c.on = true; calls.hush(c.from, true); panes.forEach { it.called = true }; val set = c.what.map { it.path }.toSet(); c.from.cells().forEach { it.lifted = it.item?.path in set } }
         need()
     }
     /** Says why something stays put. Set by the screen that owns the words. */
     var said: (String) -> Unit = {}
 
     private fun letGo(c: Carry, dropped: Boolean) {
-        val into = if (dropped && c.on) c.into else null; c.cell?.offered = false; panes.forEach { it.lines.unaim(); it.lines.quiet = 1f; it.cells().forEach { x -> x.lifted = false } }
-        if (!c.on) { carried = null; if (dropped && c.far <= slop) calls.choose(c.from, c.what[0]); need(); return }
+        val into = if (dropped && c.on) c.into else null; c.cell?.offered = false; panes.forEach { it.deck.unaim(); it.tray.offered = false; it.called = false; it.cells().forEach { x -> x.lifted = false } }
+        // Never carried: the menu came up with the hold, and stays now the finger has gone
+        if (!c.on) { carried = null; need(); return }
+        if (into == null) calls.hush(c.from, false)
         c.ending = SystemClock.uptimeMillis(); c.ex = c.fx; c.ey = c.fy + if (into != null) 10 * d else -40 * d
         postDelayed({ if (carried === c) carried = null; invalidate(); if (into != null) { performHapticFeedback(HapticFeedbackConstants.CONFIRM); calls.drop(c.what, into) }; need() }, if (still) 0 else 165); need()
     }
 
     /** Each panel's foot says the right names, whichever it is. */
-    fun tell() { panes.forEach { it.pair.tell(Reader.title(left.path), Reader.title(right.path), now) } }
+    fun tell() { panes.forEach { it.pair.tell(left.says, right.says, now) } }
 }

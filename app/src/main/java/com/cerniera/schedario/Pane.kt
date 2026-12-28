@@ -281,6 +281,8 @@ class Pane(ctx: Context, val side: Int, private val host: Host) : FrameLayout(ct
     /** A short, wide panel keeps its words and buttons in a column of their own beside the packs. */
     var aside = false; private set
     private var foldTop = 0; private var findTop = 0; private var column = 0; private var footLine = 0; private var top0 = 0; private var capTop = 0
+    /** Too narrow for the three cuts beside the finish: they stand on the line below it. */
+    private var under = false
     var footH = 0; private set
 
     fun arrange(e: Rect, cover: Boolean, stack: Boolean, keyboard: Int) { if (edge != e || one != cover || stacked != stack || ime != keyboard) { edge = Rect(e); one = cover; stacked = stack; ime = keyboard; requestLayout() } }
@@ -295,7 +297,7 @@ class Pane(ctx: Context, val side: Int, private val host: Host) : FrameLayout(ct
         // Home fits itself round the drawer, which keeps at least enough height to be read
         val capH = maxOf(ctx(48), (context.sp(15.5f) * 1.4f + ctx(16)).toInt()); start.fit(hw, trayTop - ctx(8) - top0, if (aside) 0 else capH + ctx(100), aside, gearRoom)
         capTop = if (aside) edge.top + ctx(4) else top0 + start.measuredHeight + ctx(4); cap.at(if (aside) inW - column - ctx(44) else hw, capH)
-        title.textSize = if (low && !aside) 30f else 38f; (title.layoutParams as LinearLayout.LayoutParams).rightMargin = gearRoom; letters(hw - gearRoom)
+        title.textSize = if (low && !aside) 30f else 38f; (title.layoutParams as LinearLayout.LayoutParams).rightMargin = gearRoom; under = gearRoom > 0 && aside && hw - gearRoom < ctx(215); letters(if (under) hw else hw - gearRoom)
         deckHead.at(hw, 0, false); foldHead.at(hw, 0, false); findHead.at(hw, 0, false); gear.at(ctx(48), ctx(48))
         val deckTop = if (aside) edge.top + ctx(10) else top0 + deckHead.measuredHeight + ctx(2); foldTop = if (aside) edge.top + ctx(4) else top0 + foldHead.measuredHeight; findTop = if (aside) edge.top + ctx(4) else top0 + findHead.measuredHeight + ctx(2)
         pair.slim((if (aside) column - ctx(20) else inW - ctx(24)) - ctx(160) < ctx(170)); foot.at(if (aside) column - ctx(20) else inW - ctx(24), ctx(56)); pair.show(one); tray.at(hw, ctx(48))
@@ -306,19 +308,19 @@ class Pane(ctx: Context, val side: Int, private val host: Host) : FrameLayout(ct
         deck.room(l, r, maxOf(l + (if (aside) inset else 0f), edge.left + column + inset), minOf(r, w - edge.right - inset), deckTop.toFloat(), (if (aside) h - edge.bottom - ctx(10) else trayTop - ctx(8) - lift).toFloat(), (capTop + capH).toFloat(), (if (seek != null) findTop else foldTop).toFloat(), if (aside) h.toFloat() else footLine.toFloat(), aside)
         deck.at(w, h); val ft = if (seek != null) findTop else foldTop
         // Settled here, before the list is measured: done while laying out, Android drops the next request
-        val under = if (aside) maxOf(ime + ctx(12), edge.bottom + ctx(14)) else maxOf(ctx(14), ime - (h - footLine) + ctx(12), if (bar.visibility == VISIBLE) bar.measuredHeight + ctx(24) - ctx(88) else 0)
-        if (grid.paddingBottom != under || grid.paddingLeft != ctx(22)) grid.setPadding(ctx(22), 0, maxOf(ctx(22), grid.paddingRight), under)
+        val clear = if (aside) maxOf(ime + ctx(12), edge.bottom + ctx(14)) else maxOf(ctx(14), ime - (h - footLine) + ctx(12), if (bar.visibility == VISIBLE) bar.measuredHeight + ctx(24) - ctx(88) else 0)
+        if (grid.paddingBottom != clear || grid.paddingLeft != ctx(22)) grid.setPadding(ctx(22), 0, maxOf(ctx(22), grid.paddingRight), clear)
         stick.setPadding(0, 0, 0, 0); (stick.layoutParams as LayoutParams).let { it.leftMargin = ctx(22); it.rightMargin = ctx(34); it.height = headTall() }
         fold.at(inW - column, (if (aside) h else footLine) - ft)
     }
     /** The three ways to cut the drawer, as large as fits on one line. */
-    private fun letters(room: Int) { var k = 1f; while (k > .55f) { var w = 2f * ctx(if (k < .9f) 13 else 18); cuts.forEachIndexed { i, v -> val on = i == deck.cut.ordinal; v.textSize = (if (on) 34f else 25f) * k; w += v.paint.measureText(v.text.toString()) + 1 }; if (w <= room) break; k -= .04f }; val deep = cuts.maxOf { it.paint.fontMetrics.descent }; cuts.forEach { it.setPadding(0, 0, 0, ctx(3) + Math.round(deep - it.paint.fontMetrics.descent)) }; cuts.drop(1).forEach { (it.layoutParams as LinearLayout.LayoutParams).marginStart = ctx(if (k < .9f) 13 else 18) } }
+    private fun letters(room: Int) { var k = 1f; while (k > .55f) { var w = 2f * ctx(if (k < .9f) 13 else 18); cuts.forEachIndexed { i, v -> val on = i == deck.cut.ordinal; v.textSize = (if (on) 34f else 25f) * k; w += maxOf(ctx(48).toFloat(), v.paint.measureText(v.text.toString()) + 1) }; if (w <= room) break; k -= .04f }; val deep = cuts.maxOf { it.paint.fontMetrics.descent }; cuts.forEach { it.setPadding(0, 0, 0, ctx(3) + Math.round(deep - it.paint.fontMetrics.descent)) }; cuts.drop(1).forEach { (it.layoutParams as LinearLayout.LayoutParams).marginStart = ctx(if (k < .9f) 13 else 18) } }
     private fun ctx(v: Number) = context.px(v)
 
     override fun onLayout(ch: Boolean, l: Int, t: Int, r: Int, b: Int) {
         val w = r - l; val h = b - t; fun View.put(x: Int, y: Int) = layout(x, y, x + measuredWidth, y + measuredHeight)
         deck.put(0, 0); val x = edge.left + ctx(22)
-        start.put(x, top0); deckHead.put(x, top0); foldHead.put(x, top0); findHead.put(x, top0); cap.put(if (aside) edge.left + column + ctx(22) else x, capTop); gear.put(if (aside) edge.left + column - ctx(50) else w - edge.right - ctx(12) - gear.measuredWidth, top0 - ctx(2))
+        start.put(x, top0); deckHead.put(x, top0 + if (under) ctx(36) else 0); foldHead.put(x, top0); findHead.put(x, top0); cap.put(if (aside) edge.left + column + ctx(22) else x, capTop); gear.put(if (aside) edge.left + column - ctx(50) else w - edge.right - ctx(12) - gear.measuredWidth, top0 - ctx(2))
         fold.put(edge.left + column, if (seek != null) findTop else foldTop); tray.put(x, footLine - ctx(if (aside) 48 else 52))
         foot.put(edge.left + ctx(if (aside) 10 else 12), h - edge.bottom - ctx(12) - foot.measuredHeight)
         bar.put(if (aside) edge.left + ctx(6) else edge.left + (w - edge.left - edge.right - bar.measuredWidth) / 2, h - edge.bottom - ctx(10) - bar.measuredHeight)
@@ -586,6 +588,7 @@ class Pane(ctx: Context, val side: Int, private val host: Host) : FrameLayout(ct
     fun wake() { watchIt(); watchHome?.stopWatching(); watchHome = observer(Reader.HOME.path) { loadHome(); Phone.soon() }; reload() }
 
     /** Home's words and the bin's tray must never meet. */
+    val touching get() = depth == 1 && seek == null && gear.visibility == VISIBLE && deckHead.visibility == VISIBLE && deckHead.top + cutRow.bottom > gear.top + ctx(12) && deckHead.top < gear.bottom - ctx(12) && deckHead.left + cuts.last().right > gear.left + ctx(12)
     val crowded get() = depth == 0 && seek == null && start.visibility == VISIBLE && start.alpha > .9f && start.bottom > tray.top + 2
     fun strips() = (0 until grid.childCount).mapNotNull { grid.getChildAt(it) as? Strip }
     fun cells() = strips().flatMap { it.cells }

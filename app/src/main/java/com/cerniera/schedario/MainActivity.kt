@@ -724,7 +724,7 @@ class MainActivity : Activity(), Pane.Host, Panes.Calls, Viewer.Calls {
             }
             if (v is android.view.ViewGroup) for (k in 0 until v.childCount) look(v.getChildAt(k), rolls || v is android.widget.ScrollView || v is android.widget.AbsListView)
         }
-        look(window.decorView, false); panes?.panes?.forEach { if (it.visibility == View.VISIBLE && it.crowded) out.put("Home runs under the bin") }; return out
+        look(window.decorView, false); panes?.panes?.forEach { if (it.visibility == View.VISIBLE && it.crowded) out.put("Home runs under the bin"); if (it.visibility == View.VISIBLE && it.touching) out.put("The cuts run into the finish") }; return out
     }
 
     companion object {

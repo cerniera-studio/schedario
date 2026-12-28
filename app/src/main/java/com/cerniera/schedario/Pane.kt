@@ -193,7 +193,7 @@ class Pane(ctx: Context, val side: Int, private val host: Host) : FrameLayout(ct
     }
 
     private val cuts = Deck.Cut.entries.map { k -> ctx.text(k.word, 25f, Kit.MUTED, displayFace = true).apply { isSingleLine = true; includeFontPadding = false; gravity = Gravity.BOTTOM; minHeight = ctx.px(48); setPadding(0, 0, 0, ctx.px(3)); isClickable = true; isFocusable = true; setOnClickListener { performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK); cut(k) } } }
-    private val cutRow = LinearLayout(ctx).apply { gravity = Gravity.BOTTOM; isBaselineAligned = true; cuts.forEachIndexed { i, v -> addView(v, LinearLayout.LayoutParams(-2, -2).apply { if (i > 0) marginStart = ctx.px(18) }) } }
+    private val cutRow = LinearLayout(ctx).apply { gravity = Gravity.BOTTOM; isBaselineAligned = false; cuts.forEachIndexed { i, v -> addView(v, LinearLayout.LayoutParams(-2, -2).apply { if (i > 0) marginStart = ctx.px(18) }) } }
     private val deckSort = sortKey(); private val deckSay = ctx.text("", 15f, Kit.MUTED).apply { gravity = Gravity.CENTER_VERTICAL; minHeight = ctx.px(48); visibility = GONE }
     private val deckHead = Head(ctx).apply { addView(cutRow, LinearLayout.LayoutParams(-1, -2)); addView(deckSort); addView(deckSay) }
 
@@ -309,7 +309,7 @@ class Pane(ctx: Context, val side: Int, private val host: Host) : FrameLayout(ct
         fold.at(inW - column, (if (aside) h else footLine) - ft)
     }
     /** The three ways to cut the drawer, as large as fits on one line. */
-    private fun letters(room: Int) { var k = 1f; while (k > .55f) { var w = 2f * ctx(if (k < .9f) 13 else 18); cuts.forEachIndexed { i, v -> val on = i == deck.cut.ordinal; v.textSize = (if (on) 34f else 25f) * k; w += v.paint.measureText(v.text.toString()) + 1 }; if (w <= room) break; k -= .04f }; cuts.drop(1).forEach { (it.layoutParams as LinearLayout.LayoutParams).marginStart = ctx(if (k < .9f) 13 else 18) } }
+    private fun letters(room: Int) { var k = 1f; while (k > .55f) { var w = 2f * ctx(if (k < .9f) 13 else 18); cuts.forEachIndexed { i, v -> val on = i == deck.cut.ordinal; v.textSize = (if (on) 34f else 25f) * k; w += v.paint.measureText(v.text.toString()) + 1 }; if (w <= room) break; k -= .04f }; val deep = cuts.maxOf { it.paint.fontMetrics.descent }; cuts.forEach { it.setPadding(0, 0, 0, ctx(3) + Math.round(deep - it.paint.fontMetrics.descent)) }; cuts.drop(1).forEach { (it.layoutParams as LinearLayout.LayoutParams).marginStart = ctx(if (k < .9f) 13 else 18) } }
     private fun ctx(v: Number) = context.px(v)
 
     override fun onLayout(ch: Boolean, l: Int, t: Int, r: Int, b: Int) {
@@ -392,7 +392,7 @@ class Pane(ctx: Context, val side: Int, private val host: Host) : FrameLayout(ct
     /** Goes to a folder, a type, what could go, the bin or the copies; to the phone itself, back to the drawer. */
     fun go(to: String, slowly: Boolean = true) {
         if (seek != null) endFind(false)
-        if (to == path && (loaded || home)) return
+        if (to == path && home) { deck.spread(true, 0f, slowly); shape(); tellHead(); host.changed(this); return }; if (to == path && loaded) return
         val was = path; if (!home) places[path] = grid.firstVisiblePosition
         if (to == Reader.HOME.path) { path = to; deck.spread(true, 0f, slowly); if (slowly && op > 0f) send(0f) else { goal = 0f; land() }; watchIt(); host.changed(this); return }
         val c = if (to.startsWith(Sets.TYPES)) Deck.Cut.TYPES else if (to.startsWith(Sets.CLEAR) || to == TWINS) Deck.Cut.CLEAR else if (to == BIN) deck.cut else Deck.Cut.FOLDERS; if (c != deck.cut) stand(c)

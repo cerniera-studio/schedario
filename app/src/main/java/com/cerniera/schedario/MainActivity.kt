@@ -310,7 +310,7 @@ class MainActivity : Activity(), Pane.Host, Panes.Calls, Viewer.Calls {
             }, FrameLayout.LayoutParams(-1, -2))
         }
         p.panes.forEach { q ->
-            val on = chosenIn === q; q.bar.removeAllViews(); if (on) q.bar.addView(acts(q), FrameLayout.LayoutParams(-1, -2))
+            val on = chosenIn === q; q.bar.removeAllViews(); if (!on) { q.bar.animate().cancel(); q.bar.alpha = 1f }; if (on) q.bar.addView(acts(q), FrameLayout.LayoutParams(-1, -2))
             val v = if (on) View.VISIBLE else View.GONE; if (q.bar.visibility != v) { q.bar.visibility = v; q.withFoot(!on) }; q.requestLayout()
         }
     }

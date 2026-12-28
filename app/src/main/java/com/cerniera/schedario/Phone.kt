@@ -113,5 +113,5 @@ object Phone {
     /** The figure on Home, and its unit. */
     fun left(b: Long = free()) = if (b >= 1_000_000_000) String.format(java.util.Locale.UK, if (b >= 100_000_000_000) "%.0f" else "%.1f", b / 1e9) to "GB free" else Math.round(b / 1e6).toString() to "MB free"
     /** What the space left means for him: about how many more like his own (as Riserva does). */
-    fun more(id: String): String { val each = lots[id]?.each ?: 0L; return if (each <= 0) (if (read) "none yet" else "") else "room for " + Hang.about(free() / each) }
+    fun more(id: String): String { val each = lots[id]?.each ?: 0L; return if (each <= 0) (if (read) "none yet" else "") else (free() / each).let { if (it >= 1_000_000) "room for plenty" else "room for " + Hang.about(it) } }
 }

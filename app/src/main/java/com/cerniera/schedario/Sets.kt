@@ -43,7 +43,7 @@ object Sets {
         return m.mapValues { (id, l) ->
             l.sortByDescending { it.date }
             // Tiny pictures are icons and stickers, and would say there's room for far too many
-            val fair = l.filter { it.size > when (id) { PHOTOS -> 200_000L; FILMS, MUSIC -> 1_000_000L; else -> 0L } }.take(500)
+            val fair = l.filter { it.size > when (id) { PHOTOS -> 200_000L; FILMS, MUSIC -> 1_000_000L; else -> 0L } }.ifEmpty { l }.take(500)
             Lot(id, l.sumOf { it.size }, l.size, l.first().date, l.take(Snap.SHOWN), l, if (fair.isEmpty()) 0 else fair.sumOf { it.size } / fair.size)
         }
     }

@@ -32,9 +32,9 @@ class Home(ctx: Context, private val go: (String) -> Unit, private val see: (Ite
     private val eye = ctx.text("", 12.5f, Kit.CHAMPAGNE, 600).apply { letterSpacing = .14f; isSingleLine = true }
     private val hail = ctx.text("", 38f, Kit.INK, displayFace = true).apply { isSingleLine = true; includeFontPadding = false; isAccessibilityHeading = true; setPadding(0, ctx.px(2), 0, 0) }
     private val fig = ctx.text("", 74f, Kit.INK, displayFace = true).apply { isSingleLine = true; includeFontPadding = false }
-    private val unit = ctx.text("", 18f, Kit.INK).apply { isSingleLine = true; setPadding(ctx.px(12), 0, 0, 0) }
-    private val room = ctx.text("Make room", 15.5f, Kit.CHAMPAGNE, 500).apply { isSingleLine = true; gravity = Gravity.CENTER_VERTICAL or Gravity.END; minHeight = ctx.px(48); setPadding(ctx.px(14), 0, 0, 0); tapped(clear) }
-    private val figure = LinearLayout(ctx).apply { gravity = Gravity.BOTTOM; addView(fig); addView(unit); addView(View(ctx), LayoutParams(0, 1, 1f)); addView(room) }
+    private val unit = ctx.text("", 18f, Kit.INK).apply { isSingleLine = true; includeFontPadding = false }
+    private val room = ctx.text("Make room", 15.5f, Kit.CHAMPAGNE, 500).apply { isSingleLine = true; gravity = Gravity.BOTTOM or Gravity.END; includeFontPadding = false; minHeight = ctx.px(48); setPadding(ctx.px(14), 0, 0, 0); tapped(clear) }
+    private val figure = LinearLayout(ctx).apply { gravity = Gravity.BOTTOM; isBaselineAligned = false; addView(fig); addView(unit); addView(View(ctx), LayoutParams(0, 1, 1f)); addView(room) }
     private val rule = View(ctx)
     private class Way(val id: String, val word: String, val mark: Mark, val v: LinearLayout, val name: TextView, val say: TextView, val sign: View)
     private val ways = listOf(Triple(Sets.PHOTOS, "Photos", Mark.PICTURE), Triple(Sets.FILMS, "Films", Mark.FILM), Triple(Sets.MUSIC, "Music", Mark.MUSIC), Triple(Sets.PAPERS, "Documents", Mark.PAPER), Triple("", "Downloads", Mark.LOAD), Triple(Sets.INSTALLS, "Install files", Mark.APP)).map { (id, w, m) ->
@@ -73,6 +73,7 @@ class Home(ctx: Context, private val go: (String) -> Unit, private val see: (Ite
     fun fit(wide: Int, high: Int, spare: Int, beside: Boolean, gear: Int) {
         for (step in 0..5) {
             fig.textSize = floatArrayOf(74f, 74f, 66f, 56f, 46f, 38f)[step].let { if (beside) minOf(it, 58f) else it }; hail.textSize = shrink(hail, 38f - step * 1.5f, wide - gear); (figure.layoutParams as LayoutParams).topMargin = context.px(if (beside || step > 2) 4 else 16 - step * 4)
+            val deep = fig.paint.fontMetrics.descent; unit.setPadding(context.px(12), 0, 0, Math.round(deep - unit.paint.fontMetrics.descent)); room.setPadding(context.px(14), 0, 0, Math.round(deep - room.paint.fontMetrics.descent))
             pics.visibility = if (beside || step > 1 || pics.none) GONE else VISIBLE; pics.high = if (step == 1) context.px(58) else 0; rows.forEach { it.visibility = VISIBLE }; eye.visibility = if (step > 4) GONE else VISIBLE
             letters(wide); measure(MeasureSpec.makeMeasureSpec(wide, MeasureSpec.EXACTLY), MeasureSpec.UNSPECIFIED); if (measuredHeight <= high - spare) return
         }
@@ -83,8 +84,10 @@ class Home(ctx: Context, private val go: (String) -> Unit, private val see: (Ite
         var s = 15.5f
         while (true) {
             val sign = if (s > 12.5f) context.px(if (s > 14.5f) 26 else 22) else 0; val a = context.ink(context.sp(s), Kit.INK, 500); val b = context.ink(context.sp(minOf(13.5f, s - 1f)), Kit.MUTED)
-            val worst = ways.chunked(3).maxOf { r -> r.sumOf { (maxOf(a.measureText(it.word), b.measureText(it.say.text.toString())) + sign).toDouble() } } + 2 * context.px(10)
-            if (worst <= wide || s <= 11f) { ways.forEach { it.name.textSize = s; it.say.textSize = minOf(13.5f, s - 1f); it.sign.visibility = if (sign > 0) VISIBLE else GONE; it.say.setPadding(sign, 0, 0, 0) }; (0..2).forEach { k -> val w = Math.ceil(ways.filterIndexed { i, _ -> i % 3 == k }.maxOf { maxOf(a.measureText(it.word), b.measureText(it.say.text.toString())) + sign + 1.0 }).toInt(); ways.filterIndexed { i, _ -> i % 3 == k }.forEach { it.v.layoutParams = LayoutParams(w, -2) } }; return }
+            val cols = (0..2).map { k -> ways.filterIndexed { i, _ -> i % 3 == k }.maxOf { maxOf(a.measureText(it.word), b.measureText(it.say.text.toString())) } + sign + 2f }
+            if (cols.sum() + 2 * context.px(8) <= wide || s <= 11f) {
+                ways.forEachIndexed { i, w -> w.name.textSize = s; w.say.textSize = minOf(13.5f, s - 1f); w.sign.visibility = if (sign > 0) VISIBLE else GONE; if (sign > 0) (w.sign.layoutParams as LayoutParams).let { it.width = sign - context.px(7); it.height = it.width }; w.say.setPadding(sign, 0, 0, 0); w.v.layoutParams = LayoutParams(Math.ceil(cols[i % 3].toDouble()).toInt(), -2) }; return
+            }
             s -= .5f
         }
     }

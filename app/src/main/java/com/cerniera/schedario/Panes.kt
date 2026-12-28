@@ -74,7 +74,7 @@ class Panes(private val act: Activity, host: Pane.Host, private val calls: Calls
             ticking = false; val t = SystemClock.uptimeMillis(); var dt = if (last == 0L) .016f else ((t - last) / 1000f).coerceIn(.001f, .034f); last = t; var live = false
             // Two small steps rather than one long one: springs stay true when a frame is late
             val n = if (dt > .012f) 2 else 1; dt /= n; repeat(n) { panes.forEach { live = it.step(dt) || live } }
-            carried?.let { it.step(dt * n); live = true }
+            carried?.let { it.step(dt * n); live = true; invalidate() }
             panes.forEach { if (it.visibility == VISIBLE) it.paint() }
             if (live) need() else last = 0L
         }
@@ -211,7 +211,7 @@ class Panes(private val act: Activity, host: Pane.Host, private val calls: Calls
         inner class Card(var x: Float, var y: Float, val i: Item, val pic: android.graphics.Bitmap?) { var vx = 0f; var vy = 0f }
         val total = what.sumOf { it.size }; val w = Hang.weight(total, maxOf(4_000_000_000L, from.deck.rows.maxOfOrNull { it.item.size } ?: 0L))
         val cards = what.take(5).map { i -> Card(fx, fy, i, Reader.ready(i, Deck.PIC) ?: listOf(96, 128, 192, 256, 320, 384, 448, 512).firstNotNullOfOrNull { Reader.ready(i, it) }) }
-        var a = 0f; var va = 0f; var far = 0f; var on = false; var sx = fx; var sy = fy; var edgeAt = 0L; var key = ""; var since = 0L; var into: String? = null; var cell: Cell? = null; var pace = 0f; var ending = 0L; var ex = 0f; var ey = 0f; var told = false; var way = ""; var edged = false
+        var a = 0f; var va = 0f; var far = 0f; var on = false; var sx = fx; var sy = fy; var edgeAt = 0L; var key = ""; var since = 0L; var into: String? = null; var cell: Cell? = null; var pace = 0f; var ending = 0L; var ex = 0f; var ey = 0f; var told = false; var way = ""; var edged = false; var turned = false
         val not = what.map { it.path }.toSet() + what[0].path.substringBeforeLast('/')
 
         fun step(dt: Float) {
@@ -243,8 +243,10 @@ class Panes(private val act: Activity, host: Pane.Host, private val calls: Calls
         private fun watch() {
             val now = SystemClock.uptimeMillis(); val pane = paneAt(fx.coerceIn(1f, width - 1f), fy.coerceIn(1f, height - 1f)); var hit: String? = null; var over: Cell? = null; val lx = fx - (pane?.x ?: 0f); val ly = fy - (pane?.y ?: 0f)
             // The inner edge turns to the other panel; the outer one goes up a folder (Mechack, 28 Dec 2026: "Yes that's correct")
+            // Having just turned, the finger is on the new panel's outer edge: it must come away before that edge means anything
             val l = fx < 26 * d; val r = fx > width - 26 * d; val other = mode == Mode.ONE && !gliding && (if (this@Panes.now == 0) r else l)
-            val out = !other && pane != null && pane.openNow && pane.seek == null && (when (mode) { Mode.ONE -> if (this@Panes.now == 0) l else r; Mode.SIDE -> if (pane.side == 0) l else r; else -> l })
+            if (!l && !r) turned = false
+            val out = !other && !turned && pane != null && pane.openNow && pane.seek == null && (when (mode) { Mode.ONE -> if (this@Panes.now == 0) l else r; Mode.SIDE -> if (pane.side == 0) l else r; else -> l })
             val bin = !other && !out && pane != null && pane.overTray(lx, ly)
             panes.forEach { q -> q.tray.offered = bin && q === pane; if (q.visibility != VISIBLE || q.openNow || other || out || bin) q.deck.unaim() else { val a = q.deck.aim(fx - q.x, fy - q.y, not); if (q === pane && a != null) hit = a.path } }
             if (!other && !out && !bin && pane != null && pane.openNow && pane.seek == null && pane.real) { val b = pane.listBox; if (b.contains(lx.toInt(), ly.toInt())) over = pane.cellAt(lx - b.left, ly - b.top)?.takeIf { it.item?.dir == true && it.item!!.path !in not } }
@@ -255,7 +257,7 @@ class Panes(private val act: Activity, host: Pane.Host, private val calls: Calls
             way = if (other) "To ${panes[1 - this@Panes.now].says}" else if (out) pane!!.path.let { p -> if (!pane.real || java.io.File(p).parent == Reader.HOME.path) "Up to ${pane.deck.cut.word}" else "Up to ${Reader.title(java.io.File(p).parent!!)}" } else ""
             val k = "${pane?.side}|$into|$lip|$drawer|$way"; if (k != key) { since = if (way.isNotEmpty() && edged && since > now) since else now; edged = way.isNotEmpty(); key = k; if (into != null && !bin) performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK) }
             val age = now - since
-            if (other && age > 260) { since = now + 600; performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK); settle(1 - this@Panes.now) }
+            if (other && age > 260) { since = now + 600; performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK); turned = true; settle(1 - this@Panes.now) }
             // After one folder it waits longer before another, or resting there would climb straight past where he meant
             if (out && age > 420) { since = now + 800; performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK); pane!!.up() }
             if (lip && age > 420) { since = now + 100_000; pane!!.go(Reader.HOME.path) }

@@ -6,6 +6,16 @@
          INTERNET permission, so nothing can leave it. -->
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" tools:ignore="ScopedStorage" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- For Clear out: what each app's cache weighs and which are no longer opened. He turns it on himself, in
+         Android's settings; without it Clear out leaves apps alone. Android asks before anything is uninstalled -->
+    <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" tools:ignore="ProtectedPermissions" />
+    <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    </queries>
 
     <application
         android:name=".SchedarioApp"

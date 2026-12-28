@@ -83,12 +83,31 @@ class IndexTest {
 
     // ---- The lines --------------------------------------------------------------------------------------------
 
-    @Test fun aHeavierFolderAlwaysHangsDeeper() {
-        val b = listOf(0L, 10_000, 3_000_000, 118_000_000, 619_000_000, 9_600_000_000, 13_800_000_000, 35_700_000_000, 120_000_000_000); val w = b.map { Hang.weight(it, b.max()) }
-        assertEquals(w.sorted(), w); assertEquals(w.distinct(), w); assertEquals(1f, w.last(), 0f); assertEquals(0f, w[0], 0f)
-        for (cols in 1..3) { val (s, h) = Hang.place(w.shuffled(java.util.Random(4)), cols, 900f, 48f, 190f, 70f); assertTrue(h <= 900f); assertEquals(w.sorted(), w.shuffled(java.util.Random(4)).zip(s).sortedBy { it.second.sag }.map { it.first }) }
-        assertTrue("too many: it scrolls", Hang.place(List(40) { .5f }, 1, 900f, 48f, 190f, 70f).second > 900f)
-        assertEquals(0f, Hang.at(0f), 1e-6f); assertEquals(1f, Hang.at(.5f), 1e-6f); assertEquals(0f, Hang.at(1f), 1e-6f); assertEquals(1f, Hang.pluck(.3f, .3f), 1e-6f)
+    @Test fun aPackIsAsThickAsWhatItHolds() {
+        val w = listOf(33_000_000_000L, 6_600_000_000, 3_300_000_000, 40_000, 0); val (l, high) = Hang.spread(w, 800f, 48f, 7f, 96f, 2f)
+        assertEquals("five times the files, five times the thickness", 5f, l[0].t / l[1].t, .01f); assertEquals(2f, l[1].t / l[2].t, .01f); assertEquals("never too thin to see", 2f, l[3].t, 0f); assertTrue("all seen at once: $high", high <= 802f)
+        l.zipWithNext { a, b -> assertEquals("one below the other, room for its name", a.y + a.t + 7f + 48f, b.y, .01f) }
+        assertTrue("too many: it rolls", Hang.spread(List(40) { 1000L }, 800f, 48f, 7f, 96f, 2f).second > 800f); assertEquals(0f, Hang.weight(0, 5), 0f); assertTrue(Hang.weight(9_000_000_000, 9_000_000_000) == 1f)
     }
     @Test fun aboutIsAbout() { assertEquals("2,800", Hang.about(2787)); assertEquals("14", Hang.about(14)); assertEquals("130", Hang.about(128)); assertEquals("100", Hang.about(99 + 1)) }
+
+    @Test fun theSameFilesCutByTypeAndByWhatCouldGo() {
+        val now = 400L * 86_400_000; fun ago(d: Int) = now - d * 86_400_000L
+        fun l(p: String, size: Long, days: Int) = Leaf("/s/$p", size, ago(days), false, p.contains("/."))
+        val s = Snap("/s", listOf(l("DCIM/a.jpg", 4_000_000, 2), l("DCIM/b.jpg", 6_000_000, 90), l("DCIM/tiny.png", 900, 1), l("DCIM/.trash/c.jpg", 9, 1), l("Pictures/Screenshots/Screenshot_1.png", 700_000, 40), l("Pictures/Screenshots/Screenshot_2.png", 700_000, 3),
+            l("Movies/f.mp4", 700_000_000, 200), l("Movies/new.mp4", 90_000_000, 5), l("Music/ring.mp3", 40_000, 300), l("Download/x.pdf", 10, 31), l("Download/y.pdf", 10, 29), l("Download/app.apk", 50, 8), l("Download/z.zip", 600_000_000, 1), l("Android/data/o.mp4", 900_000_000, 300)))
+        val m = Sets.of(s, now); fun names(id: String) = m[id]?.all?.map { it.name }.orEmpty()
+        assertEquals(listOf("tiny.png", "a.jpg", "Screenshot_2.png", "Screenshot_1.png", "b.jpg"), names(Sets.PHOTOS)); assertEquals("icons don't count towards a usual photo", 2_850_000L, m[Sets.PHOTOS]!!.each); assertEquals(listOf("z.zip"), names(Sets.REST))
+        assertEquals(listOf("z.zip", "f.mp4"), names("clear:large")); assertEquals(listOf("f.mp4"), names("clear:media")); assertEquals(listOf("x.pdf"), names("clear:downloads")); assertEquals(listOf("Screenshot_1.png"), names("clear:shots")); assertEquals(listOf("app.apk"), names("clear:installs"))
+        assertEquals("a file with two reasons is counted once", 600_000_000L + 700_000_000 + 10 + 700_000 + 50 + 6_000_000, Sets.worth(m, listOf(s.all[1], s.all[6])))
+        val f = tmp.newFile("lots").also { it.writeText(Sets.save(m)) }; val back = Sets.read(f); assertEquals(m.keys, back.keys); assertEquals(m[Sets.FILMS]!!.size, back[Sets.FILMS]!!.size); assertEquals(2_850_000L, back[Sets.PHOTOS]!!.each)
+        assertTrue(Sets.has(Sets.PHOTOS) && Sets.has("clear:large") && !Sets.has("bin:") && !Sets.has("/s/DCIM") && !Sets.has(Sets.COPIES)); assertTrue(Sets.names.keys.containsAll(m.keys))
+    }
+
+    @Test fun emptyingCanBeWatchedAndStopped() {
+        val a = put("In/Set/a.bin", 5000); put("In/Set/b.bin", 3000); val c = put("In/c.bin", 2000); hands.bin(listOf(a.parentFile!!, c)); val l = hands.binned(); assertEquals(2, l.size)
+        var gone = 0L; hands.forget(l, object : Hands.Watch { override fun moved(n: Long) { gone += n }; override val stop get() = gone >= 5000 })
+        assertTrue("stopped part way: $gone", gone in 5000 until 10_000); val left = hands.binned(); assertTrue("what's left still knows its way home", left.isNotEmpty() && left.all { it.from.path.startsWith(home.path) })
+        hands.putBack(left); assertTrue(hands.binned().isEmpty()); var told = 0L; val big = put("In/d.bin", 700_000); hands.copy(listOf(big), File(home, "Out").also { it.mkdirs() }, object : Hands.Watch { override fun moved(n: Long) { told += n } }); assertEquals("a copy counts once, written and read back", 700_000.0, told.toDouble(), 8.0)
+    }
 }

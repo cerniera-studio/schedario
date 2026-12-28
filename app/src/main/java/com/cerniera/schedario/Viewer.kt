@@ -43,7 +43,7 @@ import kotlin.math.hypot
  * showing, so the two can't differ. Closing returns to the picture last seen, not the one first opened.
  */
 class Viewer(private val act: Activity, list: List<Item>, at: Int, private val calls: Calls) : FrameLayout(act) {
-    interface Calls { fun closed(last: Item?); fun shown(i: Item); fun share(i: Item); fun bin(i: Item) }
+    interface Calls { fun closed(last: Item?); fun shown(i: Item); fun share(i: Item); fun bin(i: Item); fun details(i: Item); fun wall(i: Item); fun more(i: Item) }
 
     var list = list; private set
     var at = at; private set
@@ -57,26 +57,38 @@ class Viewer(private val act: Activity, list: List<Item>, at: Int, private val c
         gravity = Gravity.CENTER_VERTICAL; background = shade(true)
         addView(MarkView(act, Mark.BACK, "Close", false, Kit.Fixed.IVORY) { close() }, LinearLayout.LayoutParams(act.px(52), act.px(52)))
         addView(LinearLayout(act).apply { orientation = LinearLayout.VERTICAL; addView(name); addView(place) }, LinearLayout.LayoutParams(0, -2, 1f))
-        addView(MarkView(act, Mark.SHARE, "Share", false, Kit.Fixed.IVORY) { item?.let(calls::share) }, LinearLayout.LayoutParams(act.px(52), act.px(52)))
-        // Across a gap from Share, so neither is ever tapped for the other
-        addView(MarkView(act, Mark.BIN, "Move to the bin", false, Kit.Fixed.IVORY) { item?.let(calls::bin) }, LinearLayout.LayoutParams(act.px(52), act.px(52)).apply { marginStart = act.px(18) })
     }
     private val transport = Transport()
+    private val film = Film()
+    /** What can be done with it, in reach of a thumb, and Bin across a line from the rest. */
+    private val wall = key(Mark.WALL, "Wallpaper", "Use as wallpaper") { calls.wall(it) }
+    private val acts = LinearLayout(act).apply {
+        gravity = Gravity.CENTER; listOf(key(Mark.SHARE, "Share", "Share") { calls.share(it) }, key(Mark.INFO, "Details", "Details") { calls.details(it) }, wall, key(Mark.MORE, "More", "More: rename, move, copy, print and open with") { calls.more(it) }).forEach { addView(it, LinearLayout.LayoutParams(0, act.px(56), 1f)) }
+        addView(View(act).apply { setBackgroundColor(0x40F6F1E6) }, LinearLayout.LayoutParams(maxOf(1, act.px(1)), act.px(34)).apply { marginStart = act.px(6); marginEnd = act.px(6) }); addView(key(Mark.BIN, "Bin", "Move to the bin", 0xFFF0656A.toInt()) { calls.bin(it) }, LinearLayout.LayoutParams(0, act.px(56), 1f))
+    }
+    private fun key(m: Mark, w: String, says: String, ink: Int = Kit.Fixed.IVORY, f: (Item) -> Unit) = LinearLayout(act).apply {
+        orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; isClickable = true; isFocusable = true; contentDescription = says; foreground = android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x40F6F1E6), null, android.graphics.drawable.ColorDrawable(-1)); setOnClickListener { performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK); item?.let(f) }
+        addView(object : View(act) { val z = Paint(); val h = Path(); override fun onDraw(c: Canvas) = MarkView.draw(c, m, width / 2f, height / 2f, 23 * d, ink, z, h) }, LinearLayout.LayoutParams(act.px(27), act.px(26)))
+        addView(act.text(w, 13f, ink, 500).apply { isSingleLine = true; gravity = Gravity.CENTER; setAutoSizeTextTypeUniformWithConfiguration(10, 13, 1, android.util.TypedValue.COMPLEX_UNIT_SP) }, LinearLayout.LayoutParams(-1, (act.sp(13f) * 1.45f).toInt()))
+    }
+    private val base = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL; background = shade(false); isClickable = true; addView(transport, LinearLayout.LayoutParams(-1, -2)); addView(film, LinearLayout.LayoutParams(-1, act.px(56))); addView(acts, LinearLayout.LayoutParams(minOf(act.px(620), act.resources.displayMetrics.widthPixels), -2).apply { gravity = Gravity.CENTER_HORIZONTAL }) }
     private var bars = true
 
     init {
         setBackgroundColor(-0x1000000); isClickable = true; isMotionEventSplittingEnabled = false
-        addView(stage, LayoutParams(-1, -1)); addView(head, LayoutParams(-1, -2, Gravity.TOP)); addView(transport, LayoutParams(-1, -2, Gravity.BOTTOM))
+        addView(stage, LayoutParams(-1, -1)); addView(head, LayoutParams(-1, -2, Gravity.TOP)); addView(base, LayoutParams(-1, -2, Gravity.BOTTOM))
         setOnApplyWindowInsetsListener { _, i ->
             val b = i.getInsets(android.view.WindowInsets.Type.systemBars() or android.view.WindowInsets.Type.displayCutout())
-            head.setPadding(b.left + act.px(4), b.top + act.px(4), b.right + act.px(4), act.px(20)); transport.setPadding(b.left + act.px(12), act.px(26), b.right + act.px(12), b.bottom + act.px(10)); i
+            head.setPadding(b.left + act.px(4), b.top + act.px(4), b.right + act.px(4), act.px(20)); base.setPadding(b.left + act.px(8), act.px(26), b.right + act.px(8), b.bottom + act.px(6)); i
         }
         turnTo(at)
     }
 
     private fun shade(top: Boolean) = android.graphics.drawable.GradientDrawable(if (top) android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM else android.graphics.drawable.GradientDrawable.Orientation.BOTTOM_TOP, intArrayOf(0xB3000000.toInt(), 0x73000000, 0))
 
-    override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) { super.onSizeChanged(w, h, ow, oh); stopGlide(); x = 0f; place() }
+    override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) { super.onSizeChanged(w, h, ow, oh); stopGlide(); x = 0f; place(); post { sized() } }
+    /** On the turned cover there's no height to spare for the strip, only for the picture. */
+    private fun sized() { film.visibility = if (list.size > 1 && height > 480 * d) VISIBLE else GONE; (acts.layoutParams as LinearLayout.LayoutParams).width = minOf(act.px(620), width - base.paddingLeft - base.paddingRight); acts.requestLayout() }
 
     // ---- Turning from one to the next --------------------------------------------------------------
 
@@ -91,11 +103,11 @@ class Viewer(private val act: Activity, list: List<Item>, at: Int, private val c
         for (k in listOf(at, at + 1, at - 1)) if (k in list.indices && k !in pages) pages[k] = Page(list[k]).also { stage.addView(it, LayoutParams(-1, -1)) }
         pages.forEach { (k, p) -> if (k != at) p.rest() }
         val i = list[at]; name.text = i.name; place.text = "${at + 1} of ${list.size} · ${Words.under(i)}"
-        transport.follow(pages[at]); place(); calls.shown(i)
+        transport.follow(pages[at]); wall.visibility = if (i.kind == Kind.IMAGE) VISIBLE else GONE; sized(); place(); calls.shown(i)
         announceForAccessibility("${i.name}, ${at + 1} of ${list.size}")
     }
 
-    private fun place() = pages.forEach { (k, p) -> val w = width.toFloat() + gap; p.translationX = (k - at) * w + x; p.visibility = if (abs(p.translationX) < width) VISIBLE else INVISIBLE }
+    private fun place() = pages.forEach { (k, p) -> val w = width.toFloat() + gap; p.translationX = (k - at) * w + x; p.visibility = if (abs(p.translationX) < width) VISIBLE else INVISIBLE }.also { film.invalidate() }
 
     private val frame = object : Runnable {
         override fun run() {
@@ -139,7 +151,7 @@ class Viewer(private val act: Activity, list: List<Item>, at: Int, private val c
         val dx = e.x - x0; val dy = e.y - y0
         if (hypot(dx, dy) < slop) return false
         val p = pages[at]
-        if (transport.busy || transport.visibility == VISIBLE && y0 > transport.top + act.px(20) && p?.item?.kind != Kind.IMAGE) { on = -1; return false }
+        if (transport.busy || bars && y0 > base.top + act.px(20)) { on = -1; return false }
         if (p != null && p.zoomed) { on = -1; return false }
         on = if (abs(dx) > abs(dy)) 1 else if (dy > 0) 2 else -1
         if (on == 1) x0 += if (dx > 0) slop else -slop
@@ -178,13 +190,39 @@ class Viewer(private val act: Activity, list: List<Item>, at: Int, private val c
     }
     fun step(by: Int) { if (at + by in list.indices) settle(at + by, 0f) }
 
-    private fun toggleBars() { bars = !bars; listOf(head, transport).forEach { v -> if (v === transport && !transport.used) return@forEach; v.animate().alpha(if (bars) 1f else 0f).setDuration(Kit.QUICK).withStartAction { if (bars) v.visibility = VISIBLE }.withEndAction { if (!bars) v.visibility = INVISIBLE }.start() } }
+    private fun toggleBars() { bars = !bars; listOf(head, base).forEach { v -> v.animate().alpha(if (bars) 1f else 0f).setDuration(Kit.QUICK).withStartAction { if (bars) v.visibility = VISIBLE }.withEndAction { if (!bars) v.visibility = INVISIBLE }.start() } }
 
     /** The one showing has gone (binned): on to the next, or the last. */
     fun gone(i: Item) {
         val n = list.indexOfFirst { it.path == i.path }; if (n < 0) return
         list = list.filterIndexed { k, _ -> k != n }
         pages.values.forEach { it.leave(); stage.removeView(it) }; pages.clear(); turnTo(if (n < at) at - 1 else at)
+    }
+
+    /** It has a new name, and is otherwise the same: it stays where it is. */
+    fun swap(was: Item, now: Item) { val n = list.indexOfFirst { it.path == was.path }; if (n < 0) return; list = list.toMutableList().also { it[n] = now }; pages.remove(n)?.let { it.leave(); stage.removeView(it) }; turnTo(at) }
+
+    /** The rest of the folder, small, under the one that's open. A finger along it runs through them. */
+    private inner class Film : View(act) {
+        private val p = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG); private val r = RectF(); private val src = android.graphics.Rect(); private var gx = 0f; private var from = 0f; private var slid = false; private var pos = -1f
+        private val step = 42 * d
+        init { contentDescription = "The other pictures here"; importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO }
+        override fun onDraw(c: Canvas) {
+            val mid = if (pos >= 0) pos else at - (if (width > 0) x / (this@Viewer.width + gap) else 0f); val n = (width / step / 2).toInt() + 1; val h = 44 * d; val y = (height - h) / 2
+            for (k in maxOf(0, mid.toInt() - n)..minOf(list.size - 1, mid.toInt() + n + 1)) {
+                val i = list[k]; val near = (1 - abs(k - mid)).coerceIn(0f, 1f); val cx = width / 2f + (k - mid) * step; val w = (step - 3 * d) / 2 + near * 3 * d; r.set(cx - w, y - near * 2 * d, cx + w, y + h + near * 2 * d); val b = Reader.ready(i, 192); if (b == null) Reader.picture(act, i, 192) { if (it != null) invalidate() }
+                val s = if (near < .5f) c.saveLayerAlpha(r, 150) else c.save(); Thing.draw(c, i, b, r, src, p); c.restoreToCount(s); if (near > .5f) { p.reset(); p.color = Kit.Fixed.CHAMPAGNE; c.drawRect(r.left, r.bottom + 2 * d, r.right, r.bottom + 4 * d, p) }
+            }
+        }
+        @android.annotation.SuppressLint("ClickableViewAccessibility")
+        override fun onTouchEvent(e: MotionEvent): Boolean {
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> { stopGlide(); x = 0f; place(); gx = e.x; from = at.toFloat(); slid = false; parent.requestDisallowInterceptTouchEvent(true) }
+                MotionEvent.ACTION_MOVE -> if (slid || abs(e.x - gx) > slop) { slid = true; pos = (from - (e.x - gx) / step).coerceIn(0f, list.size - 1f); val n = Math.round(pos); if (n != at) { performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK); turnTo(n) }; invalidate() }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> { if (!slid && e.actionMasked == MotionEvent.ACTION_UP) { val n = Math.round(at + (e.x - width / 2f) / step).coerceIn(0, list.size - 1); if (n != at) turnTo(n) }; pos = -1f; invalidate() }
+            }
+            return true
+        }
     }
 
     private var shut = false
@@ -308,11 +346,11 @@ class Viewer(private val act: Activity, list: List<Item>, at: Int, private val c
             }
         }
         init {
-            gravity = Gravity.CENTER_VERTICAL; background = shade(false)
+            gravity = Gravity.CENTER_VERTICAL; setPadding(act.px(8), 0, act.px(8), act.px(4))
             addView(play, LayoutParams(act.px(56), act.px(56))); addView(spent, LayoutParams(-2, -2).apply { marginStart = act.px(8) }); addView(line, LayoutParams(0, act.px(48), 1f).apply { marginStart = act.px(4); marginEnd = act.px(4) }); addView(whole)
         }
         private val beat = object : Runnable { override fun run() { tell(); if (page?.playing == true) postDelayed(this, 250) } }
-        fun follow(p: Page?) { page = p; visibility = if (used && bars) VISIBLE else GONE; line.k = 0f; tell() }
+        fun follow(p: Page?) { page = p; visibility = if (used) VISIBLE else GONE; line.k = 0f; tell() }
         fun say(s: String) { whole.text = s }
         fun tell() {
             val f = page ?: return; if (!used) return

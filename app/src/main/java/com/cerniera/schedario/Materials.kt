@@ -13,91 +13,99 @@ import com.cerniera.kit.Kit
 import com.cerniera.kit.withAlpha
 
 /**
- * What the slings under the lines are made of, A to Z as every picker shows them (Mechack, 27 Dec 2026:
- * Smoked in Ottone's place). [top] and [low] are the material in the light and at its foot; [body] is what
- * it looks like with nothing behind it; [ink] and [mark] are written on it.
+ * What the cards are made of, A to Z as every picker shows them. A pack of cards is seen from its edge: [top] to
+ * [low] is that edge in the light and in the shade, [line] the seam between two cards. [ink] and [mark] are
+ * written on it; [tint] is how much of the files' own colours shows through.
  */
-enum class Front(val word: String, val top: Int, val low: Int, val lip: Int, val body: IntArray, val ink: Int, val mark: Int) {
-    AVORIO("Avorio", c(0xFFFBF6EC), c(0xFFD8CBB2), c(0xFFFFFFFF), intArrayOf(c(0xFFFBF6EC), c(0xFFE0D5BF)), c(0xFF1D1B19), c(0xFF745829)),
-    SMOKED("Smoked", c(0xB01D2320), c(0xEE090C0B), c(0x66FFFFFF), intArrayOf(c(0xFF1C2320), c(0xFF0B0F0D)), c(0xFFF1EEE7), c(0xFFD9BB86)),
-    VETRO("Vetro", c(0x66FFFFFF), c(0xA8E6ECE8), c(0xE6FFFFFF), intArrayOf(c(0xFFE4E9E4), c(0xFFCBD5CE)), c(0xFF1D1B19), c(0xFF654C22)),
-    VISCONTI("Visconti", c(0xFF2B5A46), c(0xFF0F271D), c(0x99D9BB86), intArrayOf(c(0xFF2B5A46), c(0xFF10291F)), c(0xFFF6F1E6), c(0xFFD9BB86));
+enum class Front(val word: String, val top: Int, val low: Int, val line: Int, val ink: Int, val mark: Int, val tint: Float) {
+    AVORIO("Avorio", c(0xFFFAF5EA), c(0xFFD6C9B0), c(0xA86F5C38), c(0xFF1D1B19), c(0xFF6E4F20), .2f),
+    SMOKED("Smoked", c(0xFF3E4441), c(0xFF121614), c(0x42FFFFFF), c(0xFFF1EEE7), c(0xFFD9BB86), .17f),
+    VETRO("Vetro", c(0xFFEEF4F0), c(0xFFB0C1B8), c(0x803F5A4C), c(0xFF16201B), c(0xFF5A441E), .24f),
+    VISCONTI("Visconti", c(0xFF346C54), c(0xFF0F281E), c(0x68D9BB86), c(0xFFF6F1E6), c(0xFFE0C48F), .17f);
 
     companion object { fun of(name: String?) = if (name == "OTTONE") SMOKED else entries.firstOrNull { it.name == name } }
 }
 
 private fun c(v: Long) = v.toInt()
 
-/** One hung line: its two ends, how far it sags, and how far a finger has it drawn aside, and where. */
-class Strand {
-    var x0 = 0f; var y0 = 0f; var x1 = 0f; var y1 = 0f; var sag = 0f; var aside = 0f; var at = .5f
-    fun x(u: Float) = x0 + (x1 - x0) * u
-    fun y(u: Float) = y0 + (y1 - y0) * u + CAT[(u * N).toInt().coerceIn(0, N)].let { if (u * N % 1f < .001f) it else Hang.at(u) } * sag + if (aside == 0f) 0f else aside * Hang.pluck(u, at.coerceIn(.04f, .96f))
-    /** Along the line; [k] of its sag only, for the lip of the sling; [back] runs right to left, to close a shape. */
-    fun trace(p: Path, k: Float = 1f, off: Float = 0f, back: Boolean = false, start: Boolean = !back) {
-        for (j in 0..N) { val i = if (back) N - j else j; val u = i / N.toFloat(); val yy = y(u) - CAT[i] * sag * (1 - k) + off; if (j == 0 && start) p.moveTo(x(u), yy) else p.lineTo(x(u), yy) }
-    }
-    fun set(o: Strand) { x0 = o.x0; y0 = o.y0; x1 = o.x1; y1 = o.y1; sag = o.sag; aside = o.aside; at = o.at }
+/** One card in a pack: how much of it this file is, and its colour. */
+class Layer(val share: Float, val tone: Int)
 
-    companion object { const val N = 36; val CAT = FloatArray(N + 1) { Hang.at(it / N.toFloat()) } }
-}
+/**
+ * The card index (Mechack, 28 Dec 2026: Bauhaus first, "with elements of Gaudí, with elements of Alfa Romeo").
+ * A folder is a pack of cards seen from its edge: level, square, and as thick as what it holds. A line bends only
+ * under a finger or something carried; light means something changed.
+ */
+object Pack {
+    private val p = Paint(); private val path = Path(); private val at = RectF()
+    private val slabs = android.util.LruCache<String, Bitmap>(90)
+    val lit get() = if (Kit.dark) c(0xFFFFE3AE) else c(0xFFD8720F)
+    val glow get() = if (Kit.dark) c(0xFFFFC46A) else c(0xFFE88A1E)
+    /** The bin's red, light enough to read by night. */
+    val red get() = if (Kit.dark) c(0xFFF0656A) else c(0xFFA5161E)
 
-/** Thread, light and sling. The light means something: how recently a folder changed, or that something is on its way. */
-object Skin {
-    private val shape = Path(); private val lip = Path(); private val p = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-    private val glow get() = if (Kit.dark) c(0xFFFFCE80) else c(0xFFD6841E)
-    val lit get() = if (Kit.dark) c(0xFFFFECC4) else c(0xFFE88C18)
-
-    /** The files, and the material they lie in: over the lower third of them, thickest at the lowest point. */
-    fun sling(c: Canvas, s: Strand, f: Front, d: Float, haze: Bitmap?, files: ((Canvas, RectF) -> Unit)?) {
-        val deep = s.sag + maxOf(0f, s.aside) * .6f; if (deep < 2.5f * d) return
-        val top = minOf(s.y0, s.y1); val box = RectF(s.x0, top, s.x1, top + deep + Math.abs(s.y1 - s.y0) + 6 * d)
-        c.save(); shape.rewind(); shape.moveTo(s.x0, s.y0); shape.lineTo(s.x1, s.y1); s.trace(shape, back = true, start = false); shape.close(); c.clipPath(shape)
-        files?.invoke(c, box)
-        p.reset(); p.shader = LinearGradient(0f, top, 0f, top + deep * .32f, 0x59000000, 0, Shader.TileMode.CLAMP); c.drawRect(box, p); p.shader = null
-        shape.rewind(); s.trace(shape, .68f); s.trace(shape, back = true, start = false); shape.close()
-        if (f == Front.VETRO && haze != null) { c.save(); c.clipPath(shape); p.reset(); p.isFilterBitmap = true; c.drawBitmap(haze, null, box, p); c.restore() }
-        p.reset(); p.isAntiAlias = true; p.shader = LinearGradient(0f, top + deep * .4f, 0f, top + deep + 4 * d, f.top, f.low, Shader.TileMode.CLAMP); c.drawPath(shape, p); p.shader = null
-        lip.rewind(); s.trace(lip, .68f, .6f * d); p.style = Paint.Style.STROKE; p.strokeWidth = 1.2f * d; p.color = f.lip; c.drawPath(lip, p); c.restore()
+    /** A pack's edge, one pixel wide and drawn once: each file a layer, tinted by its own colour, then the cards' edges. */
+    private fun slab(id: String, f: Front, t: Float, l: List<Layer>): Bitmap {
+        val h = if (t > 90) 240 else if (t > 50) 140 else if (t > 24) 76 else if (t > 9) 32 else 8
+        val key = "$id|${f.name}|$h|${l.size}|${l.fold(7) { a, x -> a * 31 + x.tone }}"; slabs[key]?.let { return it }
+        val b = Bitmap.createBitmap(1, h, Bitmap.Config.ARGB_8888); val c = Canvas(b); val q = Paint()
+        q.shader = LinearGradient(0f, 0f, 0f, h.toFloat(), f.top, f.low, Shader.TileMode.CLAMP); c.drawRect(0f, 0f, 1f, h.toFloat(), q); q.shader = null
+        val m = l.take(maxOf(1, h / 11)); val sum = m.sumOf { Math.sqrt(it.share + .002) }.toFloat(); var y = 0f
+        m.forEachIndexed { i, x ->
+            val th = maxOf(2f, Math.sqrt(x.share + .002).toFloat() / sum * h); q.color = withAlpha(x.tone, f.tint * (.6f + (i * 5 % 7) / 9f)); c.drawRect(0f, y, 1f, y + th, q)
+            if (i < m.size - 1) { q.color = f.line; val e = Math.round(y + th) - 1f; c.drawRect(0f, e, 1f, e + 1, q) }; y += th
+        }
+        if (h > 12) for (k in 0 until h step 4) { q.color = if (k % 8 != 0) 0x24000000 else 0x10FFFFFF; c.drawRect(0f, k.toFloat(), 1f, k + 1f, q) }
+        slabs.put(key, b); return b
     }
 
-    fun thread(c: Canvas, s: Strand, d: Float, colour: Int, wide: Float = 1.5f, dashed: Boolean = false) {
-        shape.rewind(); s.trace(shape); p.reset(); p.isAntiAlias = true; p.style = Paint.Style.STROKE; p.strokeWidth = wide * d; p.strokeCap = Paint.Cap.ROUND; p.color = colour
-        if (dashed) p.pathEffect = android.graphics.DashPathEffect(floatArrayOf(2 * d, 5 * d), 0f); c.drawPath(shape, p); p.pathEffect = null
+    private val along = LinearGradient(0f, 0f, 1f, 0f, intArrayOf(0x33000000, 0x2BFFFFFF, 0x08FFFFFF, 0x3D000000), floatArrayOf(0f, .2f, .34f, 1f), Shader.TileMode.CLAMP)
+    private val under = LinearGradient(0f, 0f, 0f, 1f, 0, 0x47000000, Shader.TileMode.CLAMP); private val m = android.graphics.Matrix()
+
+    /** Where a finger or a file bends a line: level everywhere else. */
+    private fun bend(x0: Float, x1: Float, y: Float, dip: Float, u: Float, d: Float) { val x = x0 + (x1 - x0) * u; val r = 90 * d; path.lineTo(maxOf(x0, x - r), y); path.cubicTo(x - r * .45f, y, x - r * .4f, y + dip, x, y + dip); path.cubicTo(x + r * .4f, y + dip, x + r * .45f, y, minOf(x1, x + r), y); path.lineTo(x1, y) }
+
+    fun body(c: Canvas, x0: Float, x1: Float, y: Float, t: Float, id: String, f: Front, l: List<Layer>, d: Float, alpha: Float = 1f, dip: Float = 0f, u: Float = .5f) {
+        if (t < .4f || alpha < .02f || x1 <= x0) return
+        val s = c.save(); val end = y + t + dip * .35f; val a = (alpha.coerceAtMost(1f) * 255).toInt()
+        if (dip > .5f) { path.rewind(); path.moveTo(x0, y); bend(x0, x1, y, dip, u, d); path.lineTo(x1, end); path.lineTo(x0, end); path.close(); c.clipPath(path) }
+        at.set(x0, y, x1, end); p.reset(); p.isFilterBitmap = false; p.alpha = a; c.drawBitmap(slab(id, f, t / d, l), null, at, p)
+        m.setScale(x1 - x0, 1f); m.postTranslate(x0, 0f); along.setLocalMatrix(m); p.reset(); p.shader = along; p.alpha = a; c.drawRect(at, p)
+        if (t > 8 * d) { val e = 7 * d; m.setScale(1f, e); m.postTranslate(0f, end - e); under.setLocalMatrix(m); p.reset(); p.shader = under; p.alpha = a; c.drawRect(x0, end - e, x1, end, p) }
+        p.shader = null; c.restoreToCount(s)
     }
 
-    /** The thread itself alight, from its middle out: the longer, the more recently something in it changed. 0 to 1. */
-    fun lamp(c: Canvas, s: Strand, d: Float, much: Float, alpha: Float = 1f) {
-        if (much < .04f || alpha < .02f) return
-        val half = .08f + .42f * much; val w = s.x1 - s.x0; val a = s.x0 + w * (.5f - half); val b = s.x0 + w * (.5f + half)
-        shape.rewind(); s.trace(shape); p.reset(); p.isAntiAlias = true; p.style = Paint.Style.STROKE
-        fun pass(wide: Float, colour: Int, k: Float) { p.strokeWidth = wide * d; p.shader = LinearGradient(a, 0f, b, 0f, intArrayOf(withAlpha(colour, 0f), withAlpha(colour, k * .55f * alpha), withAlpha(colour, k * alpha), withAlpha(colour, k * .55f * alpha), withAlpha(colour, 0f)), floatArrayOf(0f, .25f, .5f, .75f, 1f), Shader.TileMode.CLAMP); c.drawPath(shape, p) }
-        val k = .45f + .55f * much; for (i in 0..5) pass(17f - i * 2.7f, glow, (if (Kit.dark) .075f else .06f) * k); pass(2.4f, lit, k); p.shader = null
+    fun edge(c: Canvas, x0: Float, x1: Float, y: Float, d: Float, colour: Int, alpha: Float = 1f, dip: Float = 0f, u: Float = .5f, wide: Float = 1.5f) {
+        if (alpha < .02f) return; p.reset(); p.isAntiAlias = true; p.style = Paint.Style.STROKE; p.strokeWidth = wide * d; p.color = withAlpha(colour, alpha.coerceAtMost(1f))
+        if (Math.abs(dip) < .4f) { c.drawLine(x0, y, x1, y, p); return }; path.rewind(); path.moveTo(x0, y); bend(x0, x1, y, dip, u, d); c.drawPath(path, p)
     }
+
+    /** How lately: four lamps for today, three this week, two this month, one this season. */
+    fun lamps(ms: Long, now: Long = System.currentTimeMillis()): Int { if (ms <= 0) return 0; val h = (now - ms) / 3_600_000; return if (h < 24) 4 else if (h < 168) 3 else if (h < 720) 2 else if (h < 2200) 1 else 0 }
+    fun lights(c: Canvas, right: Float, y: Float, n: Int, d: Float, alpha: Float) {
+        for (i in 0 until n) { val x = right - 12 * d - i * 16 * d; val s = c.save(); c.translate(x + 6 * d, y - .7f * d); c.scale(1f, .5f); spark(c, 0f, 0f, 13 * d, .5f * alpha); c.restoreToCount(s); p.reset(); p.color = withAlpha(lit, alpha); c.drawRect(x, y - 2.2f * d, x + 12 * d, y + .8f * d, p) }
+    }
+    /** Light run along the line that has just taken something. [k] 0 to 1. */
+    fun run(c: Canvas, x0: Float, x1: Float, y: Float, k: Float, d: Float) { val x = x0 + (x1 - x0) * k; val a = Math.sin(k * Math.PI).toFloat(); val s = c.save(); c.translate(x, y); c.scale(1f, .12f); spark(c, 0f, 0f, 80 * d, a); c.restoreToCount(s); p.reset(); p.color = withAlpha(lit, a); c.drawRect(x - 24 * d, y - 1.2f * d, x + 24 * d, y + 1.2f * d, p) }
 
     private var round: Bitmap? = null; private var roundOf = 0
-    /** A point of light on its way along a line, or down the crease. */
-    fun spark(c: Canvas, x: Float, y: Float, r: Float, alpha: Float) {
+    private fun spark(c: Canvas, x: Float, y: Float, r: Float, alpha: Float) {
         if (alpha <= .01f) return; val g = glow
         val b = round?.takeIf { roundOf == g } ?: Bitmap.createBitmap(128, 128, Bitmap.Config.ARGB_8888).also { b -> val q = Paint(); q.shader = RadialGradient(64f, 64f, 64f, intArrayOf(g, withAlpha(g, .55f), withAlpha(g, .14f), withAlpha(g, 0f)), floatArrayOf(0f, .18f, .5f, 1f), Shader.TileMode.CLAMP); Canvas(b).drawRect(0f, 0f, 128f, 128f, q); round = b; roundOf = g }
-        p.reset(); p.isFilterBitmap = true; p.alpha = (alpha.coerceIn(0f, 1f) * 255).toInt(); c.drawBitmap(b, null, RectF(x - r, y - r, x + r, y + r), p)
+        p.reset(); p.isFilterBitmap = true; p.alpha = (alpha.coerceIn(0f, 1f) * 255).toInt(); at.set(x - r, y - r, x + r, y + r); c.drawBitmap(b, null, at, p)
     }
 
-    /** The sling's skin when it has come right out: the foot of the panel, with the line along its edge. */
-    fun foot(c: Canvas, s: Strand, f: Front, d: Float, to: Float, alpha: Float) {
-        shape.rewind(); s.trace(shape); shape.lineTo(s.x1, to); shape.lineTo(s.x0, to); shape.close()
-        p.reset(); p.isAntiAlias = true; p.shader = LinearGradient(0f, s.y0, 0f, maxOf(to, s.y0 + 40 * d), f.body[0], f.body[1], Shader.TileMode.CLAMP); p.alpha = (alpha * 255).toInt(); c.drawPath(shape, p); p.shader = null
-        c.save(); c.clipPath(shape); lip.rewind(); s.trace(lip, 1f, 1.8f * d); p.reset(); p.isAntiAlias = true; p.style = Paint.Style.STROKE; p.strokeWidth = 1.4f * d; p.color = f.lip; p.alpha = (p.alpha * alpha).toInt(); c.drawPath(lip, p); c.restore()
-    }
+    private val tones = intArrayOf(c(0xFF6FA0BE), c(0xFF6B3C50), c(0xFFF0BE84), c(0xFFA9C4B6), c(0xFF33507A)).map { Layer(.2f, it) }
+    /** A small pack in a material, for the pickers and the first page. */
+    fun sample(c: Canvas, r: RectF, f: Front, d: Float) { body(c, r.left, r.right, r.top, r.height(), "sample", f, tones, d); edge(c, r.left, r.right, r.top, d, Kit.CHAMPAGNE) }
+}
 
-    private val tones = intArrayOf(c(0xFF6FA0BE), c(0xFF6B3C50), c(0xFFF0BE84), c(0xFFA9C4B6), c(0xFF33507A))
-    /** A small sling in a material, for the pickers and the first page. */
-    fun sample(c: Canvas, r: RectF, f: Front, d: Float) {
-        val s = Strand().apply { x0 = r.left; x1 = r.right; y0 = r.top; y1 = r.top; sag = r.height() }
-        val haze = if (f == Front.VETRO) Bitmap.createBitmap(tones, tones.size, 1, Bitmap.Config.ARGB_8888) else null
-        sling(c, s, f, d, haze) { k, b -> val q = Paint(); val w = b.width() / tones.size; tones.forEachIndexed { i, t -> q.shader = LinearGradient(0f, b.top, 0f, b.bottom, t, com.cerniera.kit.blend(t, 0xFFF4E3C4.toInt(), .45f), Shader.TileMode.CLAMP); k.drawRect(b.left + i * w, b.top, b.left + (i + 1) * w - d, b.bottom, q) } }
-        thread(c, s, d, Kit.CHAMPAGNE, 1.4f)
-    }
+/** What colour a file is, seen from its edge: its picture's own if it has one, else its paper's. */
+object Tone {
+    private val known = java.util.concurrent.ConcurrentHashMap<String, Int>()
+    fun of(i: Item): Int = known[i.path] ?: when (i.kind) { Kind.PDF, Kind.TEXT -> c(0xFFF2EBDC); Kind.SHEET -> c(0xFFB9CDB4); Kind.ZIP -> c(0xFFC6A468); Kind.AUDIO -> intArrayOf(c(0xFF5E2C30), c(0xFF2C5046), c(0xFF6B5230), c(0xFF34395A), c(0xFF5B3F55))[Math.floorMod(i.name.hashCode(), 5)]; Kind.VIDEO -> c(0xFF2E2822); Kind.APP -> c(0xFF24523F); Kind.IMAGE -> c(0xFFC9BCA2); else -> c(0xFFEFE4CB) }
+    /** Read off the main thread; [then] on it, once, when the colour is new. */
+    fun learn(i: Item, b: Bitmap, then: () -> Unit) { if (known.containsKey(i.path)) return; Reader.later { val s = if (b.config == Bitmap.Config.HARDWARE) b.copy(Bitmap.Config.ARGB_8888, false) else b; val q = Bitmap.createScaledBitmap(s, 1, 1, true); known[i.path] = q.getPixel(0, 0) or (255 shl 24); Reader.main.post(then) } }
 }
 
 fun Context.sp(v: Float) = android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP, v, resources.displayMetrics)
@@ -132,7 +140,7 @@ object Art {
 }
 
 /** The app's few marks, drawn on a 24 grid in one line weight. */
-enum class Mark { BACK, FIND, PLUS, ALL, HIDE, SHOW, INFO, HOME, DOWN, CLOSE, MOVE, COPY, BIN, SHARE, PLAY, PAUSE, TICK }
+enum class Mark { BACK, FIND, PLUS, ALL, HIDE, SHOW, INFO, HOME, DOWN, CLOSE, MOVE, COPY, BIN, SHARE, PLAY, PAUSE, TICK, PICTURE, FILM, MUSIC, PAPER, LOAD, APP, MORE, PEN, WALL, PRINT, OPEN }
 
 class MarkView(ctx: Context, var mark: Mark, says: String, private val ring: Boolean = false, tint: Int? = null, tap: () -> Unit) : android.view.View(ctx) {
     private val p = Paint(Paint.ANTI_ALIAS_FLAG); private val path = Path(); private val d = resources.displayMetrics.density
@@ -170,6 +178,17 @@ class MarkView(ctx: Context, var mark: Mark, says: String, private val ring: Boo
                 Mark.SHARE -> { l(12f, 14.5f, 12f, 3.5f); l(8f, 7.3f, 12f, 3.3f, 16f, 7.3f); l(8f, 11f, 5.5f, 11f, 5.5f, 20.3f, 18.5f, 20.3f, 18.5f, 11f, 16f, 11f) }
                 Mark.PLAY -> { l(8.5f, 5.5f, 18.5f, 12f, 8.5f, 18.5f); path.close() }
                 Mark.PAUSE -> { p.strokeWidth = 2.4f; l(9f, 6f, 9f, 18f); l(15f, 6f, 15f, 18f) }
+                Mark.PICTURE -> { path.addRect(4f, 5f, 20f, 19f, Path.Direction.CW); l(4f, 16f, 9f, 11f, 13f, 15f, 15f, 13f, 20f, 17f); l(15.5f, 9f, 15.6f, 9f) }
+                Mark.FILM -> { path.addRect(4f, 5f, 20f, 19f, Path.Direction.CW); l(10f, 9f, 15f, 12f, 10f, 15f); path.close() }
+                Mark.MUSIC -> { l(9f, 17f, 9f, 6f, 19f, 4f, 19f, 15f); path.addCircle(6.5f, 17f, 2.5f, Path.Direction.CW); path.addCircle(16.5f, 15f, 2.5f, Path.Direction.CW) }
+                Mark.PAPER -> { l(6f, 3f, 14f, 3f, 18f, 7f, 18f, 21f, 6f, 21f); path.close(); l(9f, 11f, 15f, 11f); l(9f, 15f, 15f, 15f) }
+                Mark.LOAD -> { l(12f, 4f, 12f, 15f); l(7.5f, 10.5f, 12f, 15f, 16.5f, 10.5f); l(5f, 20f, 19f, 20f) }
+                Mark.APP -> { path.addRect(5f, 5f, 19f, 19f, Path.Direction.CW); l(12f, 8.5f, 12f, 14.5f); l(9.5f, 12f, 12f, 14.5f, 14.5f, 12f) }
+                Mark.MORE -> { p.strokeWidth = 2.4f; l(5f, 12f, 5.1f, 12f); l(12f, 12f, 12.1f, 12f); l(19f, 12f, 19.1f, 12f) }
+                Mark.PEN -> { l(5f, 19f, 6f, 15f, 16f, 5f, 19f, 8f, 9f, 18f); path.close() }
+                Mark.WALL -> { path.addRect(6f, 3f, 18f, 21f, Path.Direction.CW); l(6f, 16f, 10f, 12f, 13f, 15f, 15f, 13f, 18f, 16f); l(10.5f, 6f, 13.5f, 6f) }
+                Mark.PRINT -> { l(7f, 9f, 7f, 4f, 17f, 4f, 17f, 9f); l(7f, 17f, 4f, 17f, 4f, 9f, 20f, 9f, 20f, 17f, 17f, 17f); path.addRect(7f, 14f, 17f, 20f, Path.Direction.CW) }
+                Mark.OPEN -> { l(11f, 6f, 5f, 6f, 5f, 19f, 18f, 19f, 18f, 13f); l(14f, 4f, 20f, 4f, 20f, 10f); l(20f, 4f, 12f, 12f) }
                 Mark.TICK -> l(6f, 12.5f, 10.3f, 16.8f, 18.3f, 7.8f)
             }
             c.drawPath(path, p); c.restore()

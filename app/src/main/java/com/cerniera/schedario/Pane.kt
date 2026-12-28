@@ -102,7 +102,6 @@ class Pane(ctx: Context, val side: Int, private val host: Host) : FrameLayout(ct
     val grid: ListView = Grid(ctx).apply {
         id = if (side == 0) R.id.pane_left else R.id.pane_right; divider = null; dividerHeight = 0; itemsCanFocus = true; isScrollingCacheEnabled = false
         clipToPadding = false; clipChildren = false; isVerticalScrollBarEnabled = false; overScrollMode = View.OVER_SCROLL_NEVER; selector = android.graphics.drawable.ColorDrawable(0); isVerticalFadingEdgeEnabled = false
-        setOnScrollListener(object : AbsListView.OnScrollListener { override fun onScrollStateChanged(v: AbsListView?, s: Int) {}; override fun onScroll(v: AbsListView?, a: Int, b: Int, c: Int) = rolled() })
     }
     private val empty = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; visibility = GONE; setPadding(ctx.px(22), ctx.px(26), ctx.px(22), 0) }
     private val emptyBig = ctx.text("", 30f, Kit.INK, displayFace = true); private val emptySay = ctx.text("", 16.5f, Kit.MUTED).apply { setPadding(0, ctx.px(8), 0, 0) }
@@ -256,6 +255,7 @@ class Pane(ctx: Context, val side: Int, private val host: Host) : FrameLayout(ct
         fold.visibility = INVISIBLE; fold.addView(grid, LayoutParams(-1, -1)); fold.addView(stick, LayoutParams(-1, -2)); fold.addView(empty, LayoutParams(-1, -2)); fold.addView(rail, LayoutParams(ctx.px(230), ctx.px(64), Gravity.TOP or Gravity.END))
         listOf(deck, start, cap, fold, deckHead, foldHead, findHead, gear, foot, tray, bar).forEach { addView(it) }
         dress()
+        grid.setOnScrollListener(object : AbsListView.OnScrollListener { override fun onScrollStateChanged(v: AbsListView?, s: Int) {}; override fun onScroll(v: AbsListView?, a: Int, b: Int, c: Int) { if (width > 0) rolled() } })
     }
 
     /** Day or night, or another finish: everything takes its colour again. */

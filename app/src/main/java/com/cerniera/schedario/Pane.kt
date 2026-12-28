@@ -243,10 +243,13 @@ class Pane(ctx: Context, val side: Int, private val host: Host) : FrameLayout(ct
         init { setWillNotDraw(false); addView(row, LayoutParams(-1, -1)) }
         /** [k]: 0 the right panel, 1 the left, and everywhere between as the finger goes. */
         fun at(k: Float) { q = k; names[0].alpha = .5f + .5f * k; names[1].alpha = 1f - .5f * k; invalidate() }
+        /** With no room for two, only the panel that can be gone to. */
+        private var lone = false
+        fun slim(yes: Boolean) { if (lone == yes) return; lone = yes; names[side].visibility = if (yes) GONE else VISIBLE; invalidate() }
         fun show(on: Boolean) { row.visibility = if (on) VISIBLE else INVISIBLE; invalidate() }
         fun tell(l: String, r: String, now: Int) = listOf(l, r).forEachIndexed { i, t -> names[i].text = t; names[i].isSelected = i == now; names[i].contentDescription = "$t, ${if (i == 0) "left" else "right"} panel${if (i == now) ", showing" else ""}" }
         fun colour(a: Int, b: Int) { ink = a; mark = b; names.forEach { it.setTextColor(a) }; invalidate() }
-        override fun onDraw(c: Canvas) { if (row.visibility != VISIBLE) return; val h = width / 2f; val x = (1 - q) * h + h / 2; val r = minOf(h * .19f, 22 * d); p.color = mark; c.drawRoundRect(x - r, height - 9 * d, x + r, height - 7 * d, d, d, p) }
+        override fun onDraw(c: Canvas) { if (row.visibility != VISIBLE || lone) return; val h = width / 2f; val x = (1 - q) * h + h / 2; val r = minOf(h * .19f, 22 * d); p.color = mark; c.drawRoundRect(x - r, height - 9 * d, x + r, height - 7 * d, d, d, p) }
     }
 
     init {
@@ -295,7 +298,7 @@ class Pane(ctx: Context, val side: Int, private val host: Host) : FrameLayout(ct
         title.textSize = if (low && !aside) 30f else 38f; (title.layoutParams as LinearLayout.LayoutParams).rightMargin = gearRoom; letters(hw - gearRoom)
         deckHead.at(hw, 0, false); foldHead.at(hw, 0, false); findHead.at(hw, 0, false); gear.at(ctx(48), ctx(48))
         val deckTop = if (aside) edge.top + ctx(10) else top0 + deckHead.measuredHeight + ctx(2); foldTop = if (aside) edge.top + ctx(4) else top0 + foldHead.measuredHeight; findTop = if (aside) edge.top + ctx(4) else top0 + findHead.measuredHeight + ctx(2)
-        foot.at(if (aside) column - ctx(20) else inW - ctx(24), ctx(56)); pair.show(one); tray.at(hw, ctx(48))
+        pair.slim((if (aside) column - ctx(20) else inW - ctx(24)) - ctx(160) < ctx(170)); foot.at(if (aside) column - ctx(20) else inW - ctx(24), ctx(56)); pair.show(one); tray.at(hw, ctx(48))
         val bw = if (aside) column - ctx(2) else minOf(inW - ctx(18), ctx(560)); bar.measure(MeasureSpec.makeMeasureSpec(bw, MeasureSpec.EXACTLY), MeasureSpec.UNSPECIFIED); footH = if (bar.visibility == VISIBLE) bar.measuredHeight else ctx(56)
         // The packs run to the crease, and stop short of the outer edge
         val inset = ctx(22).toFloat(); val l = edge.left + column + (if (aside) 0f else if (side == 0 && !stacked) inset else 0f); val r = w - edge.right - (if (side == 1 && !stacked || aside && one) inset else 0f)

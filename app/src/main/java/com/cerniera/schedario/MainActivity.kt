@@ -323,7 +323,7 @@ class MainActivity : Activity(), Pane.Host, Panes.Calls, Viewer.Calls {
             gravity = Gravity.CENTER_VERTICAL; setPadding(px(12), 0, 0, 0)
             addView(LinearLayout(context).apply { orientation = LinearLayout.VERTICAL
                 addView(text(one?.name ?: "${l.size} chosen", 16f, Kit.INK, 500).apply { isSingleLine = true; ellipsize = android.text.TextUtils.TruncateAt.MIDDLE })
-                addView(text(if (one != null) listOfNotNull(Words.kind(one), Words.size(one.size).takeIf { one.size > 0 || !one.dir }, if (one.dir) (if (one.count < 0) null else Words.count(one.count, "item")) else Words.day(one.date)).joinToString(", ") else "${Words.size(total)} together", 14f, Kit.MUTED).apply { isSingleLine = true; ellipsize = android.text.TextUtils.TruncateAt.END })
+                addView(text(if (one != null) listOfNotNull(Words.kind(one), Words.size(one.size).takeIf { one.size > 0 || !one.dir }, if (one.dir) (if (one.count < 0) null else Words.count(one.count, "item")) else Words.day(one.date)).joinToString(", ") else "${Words.size(total)} together", 14f, Kit.MUTED).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END })
             }, LinearLayout.LayoutParams(0, -2, 1f))
             addView(MarkView(context, Mark.CLOSE, "Let go of what's chosen") { clear() }, LinearLayout.LayoutParams(px(50), px(50)))
         })

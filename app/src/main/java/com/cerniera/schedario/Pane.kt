@@ -192,7 +192,7 @@ class Pane(ctx: Context, val side: Int, private val host: Host) : FrameLayout(ct
         addView(MarkView(ctx, Mark.DOWN, "", false, Kit.CHAMPAGNE) {}.apply { isClickable = false; isFocusable = false; importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO; rotation = 180f; scaleX = .8f; scaleY = .8f }, LinearLayout.LayoutParams(ctx.px(26), ctx.px(26))); setOnClickListener { performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK); pull(true) }
     }
 
-    private val cuts = Deck.Cut.entries.map { k -> ctx.text(k.word, 25f, Kit.MUTED, displayFace = true).apply { isSingleLine = true; includeFontPadding = false; gravity = Gravity.BOTTOM; minHeight = ctx.px(48); setPadding(0, 0, 0, ctx.px(3)); isClickable = true; isFocusable = true; setOnClickListener { performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK); cut(k) } } }
+    private val cuts = Deck.Cut.entries.map { k -> ctx.text(k.word, 25f, Kit.MUTED, displayFace = true).apply { isSingleLine = true; includeFontPadding = false; gravity = Gravity.BOTTOM; minHeight = ctx.px(48); minWidth = ctx.px(48); setPadding(0, 0, 0, ctx.px(3)); isClickable = true; isFocusable = true; setOnClickListener { performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK); cut(k) } } }
     private val cutRow = LinearLayout(ctx).apply { gravity = Gravity.BOTTOM; isBaselineAligned = false; cuts.forEachIndexed { i, v -> addView(v, LinearLayout.LayoutParams(-2, -2).apply { if (i > 0) marginStart = ctx.px(18) }) } }
     private val deckSort = sortKey(); private val deckSay = ctx.text("", 15f, Kit.MUTED).apply { gravity = Gravity.CENTER_VERTICAL; minHeight = ctx.px(48); visibility = GONE }
     private val deckHead = Head(ctx).apply { addView(cutRow, LinearLayout.LayoutParams(-1, -2)); addView(deckSort); addView(deckSay) }
@@ -237,7 +237,7 @@ class Pane(ctx: Context, val side: Int, private val host: Host) : FrameLayout(ct
 
     /** On the cover, the two panels by name, and which one this is. */
     inner class Duo(c: Context) : FrameLayout(c) {
-        val names = List(2) { i -> c.text("", 15.5f, Kit.INK, 500).apply { gravity = Gravity.CENTER; isSingleLine = true; ellipsize = android.text.TextUtils.TruncateAt.END; setPadding(c.px(2), 0, c.px(2), 0); isClickable = true; isFocusable = true; setOnClickListener { performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK); host.to(i) } } }
+        val names = List(2) { i -> c.text("", 15.5f, Kit.INK, 500).apply { gravity = Gravity.CENTER; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END; setAutoSizeTextTypeUniformWithConfiguration(10, 15, 1, android.util.TypedValue.COMPLEX_UNIT_SP); setPadding(c.px(2), 0, c.px(2), 0); isClickable = true; isFocusable = true; setOnClickListener { performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK); host.to(i) } } }
         private val row = LinearLayout(c).apply { names.forEach { addView(it, LinearLayout.LayoutParams(0, -1, 1f)) } }
         private val p = Paint(Paint.ANTI_ALIAS_FLAG); private var q = 0f; var ink = Kit.INK; var mark = Kit.CHAMPAGNE
         init { setWillNotDraw(false); addView(row, LayoutParams(-1, -1)) }
@@ -285,7 +285,7 @@ class Pane(ctx: Context, val side: Int, private val host: Host) : FrameLayout(ct
     override fun onMeasure(ws: Int, hs: Int) {
         val w = MeasureSpec.getSize(ws); val h = MeasureSpec.getSize(hs); setMeasuredDimension(w, h); if (w == 0 || h == 0) return
         val inH = h - edge.top - edge.bottom; val inW = w - edge.left - edge.right
-        aside = inH < 500 * d && inW >= 560 * d; column = if (aside) minOf(ctx(400), (inW * .4f).toInt()) else 0
+        aside = inH < 500 * d && inW >= 480 * d; column = if (aside) minOf(ctx(400), (inW * (if (inW < 600 * d) .47f else .4f)).toInt()) else 0
         fun View.at(a: Int, b: Int, exact: Boolean = true) = measure(MeasureSpec.makeMeasureSpec(maxOf(0, a), MeasureSpec.EXACTLY), if (exact) MeasureSpec.makeMeasureSpec(maxOf(0, b), MeasureSpec.EXACTLY) else MeasureSpec.UNSPECIFIED)
         val hw = if (aside) column - ctx(34) else inW - ctx(44); val gearRoom = if (gear.visibility == VISIBLE) ctx(48) else 0; val low = inH < 560 * d
         footLine = h - edge.bottom - ctx(88); top0 = edge.top + ctx(if (aside || low) 8 else 14); val trayTop = footLine - ctx(if (aside) 48 else 52)
@@ -582,6 +582,8 @@ class Pane(ctx: Context, val side: Int, private val host: Host) : FrameLayout(ct
     fun rest() { watch?.stopWatching(); watchHome?.stopWatching(); keys(false) }
     fun wake() { watchIt(); watchHome?.stopWatching(); watchHome = observer(Reader.HOME.path) { loadHome(); Phone.soon() }; reload() }
 
+    /** Home's words and the bin's tray must never meet. */
+    val crowded get() = depth == 0 && seek == null && start.visibility == VISIBLE && start.alpha > .9f && start.bottom > tray.top + 2
     fun strips() = (0 until grid.childCount).mapNotNull { grid.getChildAt(it) as? Strip }
     fun cells() = strips().flatMap { it.cells }
     /** In the list's own measure. */

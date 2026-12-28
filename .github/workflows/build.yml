@@ -90,10 +90,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        half: [one, two, three]
-        # The third is an ordinary phone, with buttons at its foot
+        half: [one, two, three, four]
+        # The last two are ordinary phones, with buttons at the foot
         include:
           - half: three
+            profile: pixel_6
+          - half: four
             profile: pixel_6
     steps:
       - uses: actions/checkout@v4

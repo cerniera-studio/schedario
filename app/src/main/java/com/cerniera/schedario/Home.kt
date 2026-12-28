@@ -71,8 +71,9 @@ class Home(ctx: Context, private val go: (String) -> Unit, private val see: (Ite
      * own. [gear] is kept clear at the top right.
      */
     fun fit(wide: Int, high: Int, spare: Int, beside: Boolean, gear: Int) {
-        for (step in 0..5) {
-            fig.textSize = floatArrayOf(74f, 74f, 66f, 56f, 46f, 38f)[step].let { if (beside) minOf(it, 58f) else it }; hail.textSize = shrink(hail, 38f - step * 1.5f, wide - gear); (figure.layoutParams as LayoutParams).topMargin = context.px(if (beside || step > 2) 4 else 16 - step * 4)
+        for (step in 0..7) {
+            fig.textSize = floatArrayOf(74f, 74f, 66f, 56f, 46f, 38f, 34f, 34f)[step].let { if (beside) minOf(it, 58f) else it }; hail.textSize = shrink(hail, 38f - step * 1.5f, wide - gear); (figure.layoutParams as LayoutParams).topMargin = context.px(if (step > 5) 0 else if (beside || step > 2) 4 else 16 - step * 4)
+            hail.visibility = if (step > 6) GONE else VISIBLE; rule.visibility = if (step > 5) GONE else VISIBLE; ways.forEach { it.v.minimumHeight = context.px(if (step > 4) 48 else 50) }
             val deep = fig.paint.fontMetrics.descent; unit.setPadding(context.px(12), 0, 0, Math.round(deep - unit.paint.fontMetrics.descent)); room.setPadding(context.px(14), 0, 0, Math.round(deep - room.paint.fontMetrics.descent))
             pics.visibility = if (beside || step > 1 || pics.none) GONE else VISIBLE; pics.high = if (step == 1) context.px(58) else 0; rows.forEach { it.visibility = VISIBLE }; eye.visibility = if (step > 4) GONE else VISIBLE
             letters(wide); measure(MeasureSpec.makeMeasureSpec(wide, MeasureSpec.EXACTLY), MeasureSpec.UNSPECIFIED); if (measuredHeight <= high - spare) return

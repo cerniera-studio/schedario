@@ -1,10 +1,10 @@
 """The emulator's walk, on made-up files (tools/samples.py). It uses the app as a hand would and checks what
 happened on the phone's disk, not only on screen. Any "::error::" or crash fails the run.
   python3 tools/walk.py       the whole walk (Android 13); "one" and "two" are its halves, run side by side
-  python3 tools/walk.py three on ordinary phones and a tablet, with three-button navigation (claude/every-phone.md)
+  python3 tools/walk.py three and four: ordinary phones and a tablet, with three-button navigation (claude/every-phone.md)
   python3 tools/walk.py a16   the short one, after .github/android16.sh (Android 16: opening, Back, viewer)"""
 import glob, json, re, subprocess, sys, time
-PKG = "com.cerniera.schedario"; HOME = "/storage/emulated/0"; A16 = "a16" in sys.argv; THREE = "three" in sys.argv; ONE = "two" not in sys.argv and not THREE; TWO = "one" not in sys.argv and not THREE; bad = 0; log = open("walk-three.txt" if THREE else "walk-two.txt" if "two" in sys.argv else "walk.txt", "w")
+PKG = "com.cerniera.schedario"; HOME = "/storage/emulated/0"; A16 = "a16" in sys.argv; FOUR = "four" in sys.argv; THREE = "three" in sys.argv or FOUR; ONE = "two" not in sys.argv and not THREE; TWO = "one" not in sys.argv and not THREE; bad = 0; log = open("walk-four.txt" if FOUR else "walk-three.txt" if THREE else "walk-two.txt" if "two" in sys.argv else "walk.txt", "w")
 
 def sh(*a, t=90):
     try: return subprocess.run(["adb", "shell", *a], capture_output=True, text=True, timeout=t, stdin=subprocess.DEVNULL).stdout.replace("\r", "")
@@ -12,7 +12,7 @@ def sh(*a, t=90):
 def say(ok, words):
     global bad; bad += not ok
     if not ok:
-        shot(f"wrong-{'three-' if THREE else '' if ONE else 'two-'}{bad}"); print(sh("run-as", PKG, "cat", "files/layout.json")[:1500], flush=True)
+        shot(f"wrong-{'four-' if FOUR else 'three-' if THREE else '' if ONE else 'two-'}{bad}"); print(sh("run-as", PKG, "cat", "files/layout.json")[:1500], flush=True)
     line = ("::notice::" if ok else "::error::") + words; print(line, flush=True); log.write(line + "\n"); log.flush()
 def shot(n):
     with open(f"shot-{'a16-' if A16 else ''}{n}.png", "wb") as f: subprocess.run(["adb", "exec-out", "screencap", "-p"], stdout=f, timeout=60)
@@ -272,7 +272,7 @@ if THREE:
     sh("cmd", "overlay", "enable-exclusive", "--category", "com.android.internal.systemui.navbar.threebutton"); time.sleep(4); sh("appops", "set", PKG, "GET_USAGE_STATS", "allow")
     PHONES = [("small", 360, 640, 1.0), ("s22", 384, 823, 1.0), ("flip", 384, 896, 1.0), ("tall", 412, 915, 1.0), ("tablet", 800, 1280, 1.0), ("s22-large-text", 384, 823, 1.3)]
     VIEWS = [("home", ("--es", "right", "home")), ("folders", ("--es", "right", "folders")), ("types", ("--es", "right-cut", "TYPES")), ("clear", ("--es", "right-cut", "CLEAR")), ("files", ("--es", "right", "Download")), ("menu", ("--es", "right", "Documents/Society")), ("sort", ("--es", "right", "Pictures/Coast", "--es", "open", "sort")), ("viewer", ("--es", "right", "Pictures/Coast"))]
-    for n, wd, hd, size in PHONES:
+    for n, wd, hd, size in PHONES[3:] if FOUR else PHONES[:3]:
         sh("settings", "put", "system", "font_scale", str(size))
         for t in (0, 1):
             shape(f"{wd * 2}x{hd * 2}", 320, t)
@@ -282,7 +282,9 @@ if THREE:
                 if tag == "viewer": tap(cell(s, s["panes"][1]["cells"][0]["name"], 1)); until(lambda s: s["viewer"], 8)
                 s = state(1.2); shot(f"phone-{n}-{'turned' if t else 'up'}-{tag}"); wrong = list(s["faults"]); vw, vh = s["view"]; p = s["panes"][1]
                 if str(s["rotation"]) != str(t): print(f"::warning::{n} would not turn", flush=True); log.write(f"warning {n} not turned\n"); continue
-                if s["small"]: wrong.append(f"under 48 dp: {s['small']}")
+                # A sheet's own handle is the Kit's, 28 dp high in every app; Back and a tap outside close it too
+                low = [x for x in s["small"] if not x.startswith("Close ")]
+                if low: wrong.append(f"under 48 dp: {low}")
                 if tag == "menu" and not s["menu"]: wrong.append("no menu after a hold")
                 if tag in ("folders", "types", "clear") and p["cells"]:
                     if p["cells"][0]["box"][1] < p["box"][1]: wrong.append("the first pack is off the top")
@@ -294,4 +296,4 @@ sh("settings", "put", "system", "user_rotation", "0"); sh("wm", "size", "reset")
 L = [l for l in sh("logcat", "-d").splitlines() if "improperly called by" in l and "schedario" in l]; n = len(L); print("\n".join(L[:6])); say(n < 4, f"Layouts asked for during a layout: {n} (Android runs a second pass for one or two; many of them get dropped)")
 say(not crashed(), "No crash" if not crashed() else "Schedario crashed")
 c = sh("logcat", "-b", "crash", "-d"); print(c[-6000:]) if PKG in c else None
-open("app-log-three.txt" if THREE else "app-log.txt" if ONE else "app-log-two.txt", "w").write(sh("logcat", "-d") if not A16 else c); sys.exit(1 if bad else 0)
+open("app-log-four.txt" if FOUR else "app-log-three.txt" if THREE else "app-log.txt" if ONE else "app-log-two.txt", "w").write(sh("logcat", "-d") if not A16 else c); sys.exit(1 if bad else 0)

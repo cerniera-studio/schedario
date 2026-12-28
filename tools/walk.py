@@ -169,8 +169,10 @@ if not A16 and ONE:
     # ---- The outer edge goes up a folder --------------------------------------------------------------------------------------
     n = "To the council.pdf"; s = go("--es", "left", "folders", "--es", "right", "Documents/Letters", "--ei", "now", "1"); s = until(lambda s: s["panes"][1]["cells"]); a = cell(s, n, 1); finger("DOWN", *a); time.sleep(.9)
     for k in range(1, 7): finger("MOVE", a[0] + (w - 6 - a[0]) * k / 6, a[1] + 100)
-    s = until(lambda s: s["panes"][1]["path"] == "/Documents", 5); shot("04r-edge-up"); say(s["panes"][1]["path"] == "/Documents" and s["now"] == 1, f"Carried to the outer edge, up one folder: {s['panes'][1]['path']}")
+    # Long enough to go up one folder, not two: resting there climbs again after 1.2 s
+    time.sleep(.75)
     for k in range(1, 7): finger("MOVE", w - 6 - (w // 2) * k / 6, a[1] + 100 + 40 * k)
+    s = state(.6); shot("04r-edge-up"); say(s["panes"][1]["path"] == "/Documents" and s["now"] == 1, f"Carried to the outer edge, up one folder: {s['panes'][1]['path']}")
     time.sleep(.3); s = state(.2); finger("UP", w // 2 - 6, a[1] + 340); s = until(lambda s: "moved" in s["said"]); say(there(f"Documents/{n}") or there(f"Documents/House/{n}") or there(f"Documents/Society/{n}"), f"And let go there: {s['said']}"); act("Undo"); until(lambda s: "back" in s["said"].lower()); say(there(f"Documents/Letters/{n}"), "Undo takes it down again")
 
     # ---- Something slow says how far it has got, and stops when asked -----------------------------------------------------------

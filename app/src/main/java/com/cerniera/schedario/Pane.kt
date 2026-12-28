@@ -314,7 +314,15 @@ class Pane(ctx: Context, val side: Int, private val host: Host) : FrameLayout(ct
         fold.at(inW - column, (if (aside) h else footLine) - ft)
     }
     /** The three ways to cut the drawer, as large as fits on one line. */
-    private fun letters(room: Int) { var k = 1f; while (k > .55f) { var w = 2f * ctx(if (k < .9f) 13 else 18); cuts.forEachIndexed { i, v -> val on = i == deck.cut.ordinal; v.textSize = (if (on) 34f else 25f) * k; w += maxOf(ctx(48).toFloat(), v.paint.measureText(v.text.toString()) + 1) }; if (w <= room) break; k -= .04f }; val deep = cuts.maxOf { it.paint.fontMetrics.descent }; cuts.forEach { it.setPadding(0, 0, 0, ctx(3) + Math.round(deep - it.paint.fontMetrics.descent)) }; cuts.drop(1).forEach { (it.layoutParams as LinearLayout.LayoutParams).marginStart = ctx(if (k < .9f) 13 else 18) } }
+    private fun letters(room: Int) {
+        var k = 1f
+        while (true) {
+            cuts.forEachIndexed { i, v -> v.textSize = (if (i == deck.cut.ordinal) 34f else 25f) * k; if (i > 0) (v.layoutParams as LinearLayout.LayoutParams).marginStart = ctx(if (k < .9f) 12 else 18) }
+            // Asked of the words themselves, as they'll be set, rather than reckoned
+            cutRow.measure(MeasureSpec.UNSPECIFIED, MeasureSpec.UNSPECIFIED); if (cutRow.measuredWidth + ctx(2) <= room || k < .5f) break; k -= .04f
+        }
+        val deep = cuts.maxOf { it.paint.fontMetrics.descent }; cuts.forEach { it.setPadding(0, 0, 0, ctx(3) + Math.round(deep - it.paint.fontMetrics.descent)); it.requestLayout() }
+    }
     private fun ctx(v: Number) = context.px(v)
 
     override fun onLayout(ch: Boolean, l: Int, t: Int, r: Int, b: Int) {

@@ -4,14 +4,14 @@ Things the emulator can't show, checked by hand on the Galaxy Z Fold 8 Ultra. Of
 
 ## The drawer
 
-- [ ] Home: the greeting, the space left and the latest pictures are right, and the drawer stands to scale
-- [ ] The drawer pulls up and shuts at the finger's pace, without a stutter
-- [ ] A finger run down the folders, or along the handle when there are many, parts each to show what's inside
-- [ ] The packs' lights and thickness can be read by day and by night, on both screens
+- [x] Home: the greeting, the space left and the latest pictures are right, and the drawer stands to scale
+- [x] The drawer pulls up and shuts at the finger's pace, without a stutter
+- [x] A finger run down the folders, or along the handle when there are many, parts each to show what's inside
+- [x] The packs' lights and thickness can be read by day and by night, on both screens
 
 ## Panels
 
-- [ ] Cover: the swipe between panels follows the finger exactly and lands without a jolt; a touch mid-way catches it
+- [x] Cover: the swipe between panels follows the finger exactly and lands without a jolt; a touch mid-way catches it
 - [ ] Main screen: the packs meet the crease, with nothing written across it, both ways round
 - [ ] Folding and unfolding keeps both folders and an open picture
 - [ ] Pinching steps the columns one at a time in a folder

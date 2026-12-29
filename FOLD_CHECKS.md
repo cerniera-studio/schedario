@@ -32,11 +32,11 @@ Things the emulator can't show, checked by hand on the Galaxy Z Fold 8 Ultra. Of
 
 ## Viewer
 
-- [ ] Sort a folder by date, then size, then name: swiping follows each
-- [ ] The strip of pictures runs under a finger; Wallpaper, Print and Copy the picture reach Samsung's own screens
-- [ ] Pinch and double tap look closer; dragging down closes back to the picture last seen
-- [ ] A long video and a song play, and pause for a call
+- [x] Sort a folder by date, then size, then name: swiping follows each
+- [x] The strip of pictures runs under a finger; Wallpaper, Print and Copy the picture reach Samsung's own screens
+- [x] Pinch and double tap look closer; dragging down closes back to the picture last seen
+- [x] A long video and a song play, and pause for a call
 
 ## Finishes
 
-- [ ] Avorio by day and Visconti by night; Smoked and Vetro on both screens
+- [x] Avorio by day and Visconti by night; Smoked and Vetro on both screens

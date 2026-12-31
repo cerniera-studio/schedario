@@ -53,6 +53,14 @@ class Snap(val home: String, val all: List<Leaf>) {
         return Snap(home, keep + come)
     }
 
+    /** What most of the files in each folder are, however deep: what it is made of. */
+    val mostly: Map<String, Kind> by lazy {
+        val n = Kind.entries.size; val m = HashMap<String, IntArray>()
+        for (l in all) if (!l.dir) { val k = Kind.of(l.name).ordinal; var up = l.path.substringBeforeLast('/'); while (up.length > home.length) { m.getOrPut(up) { IntArray(n) }[k]++; up = up.substringBeforeLast('/') } }
+        // Files of no known kind say nothing, unless that's all there is
+        m.mapValues { (_, c) -> val o = Kind.OTHER.ordinal; val best = c.indices.filter { it != o }.maxByOrNull { c[it] }!!; if (c[best] > 0) Kind.entries[best] else Kind.OTHER }
+    }
+
     companion object {
         const val SHOWN = 24
 

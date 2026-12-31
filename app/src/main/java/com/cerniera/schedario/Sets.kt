@@ -11,17 +11,22 @@ class Lot(val id: String, val size: Long, val files: Int, val newest: Long, /** 
  */
 object Sets {
     const val TYPES = "type:"; const val CLEAR = "clear:"; const val COPIES = "copies:"
+    /** Pages of the app's own: what could go and storage by kind; everything new; what he keeps to hand. */
+    const val ROOM = CLEAR; const val RECENT = "recent:"; const val KEPT = "kept:"
+    const val LARGE = "clear:large"; const val OLD = "clear:media"; const val DOWNLOADS = "clear:downloads"; const val SHOTS = "clear:shots"; const val OLD_INSTALLS = "clear:installs"; const val ALL_APPS = "type:apps"
     const val CACHE = "clear:cache"; const val APPS = "clear:apps"
     const val PHOTOS = "type:photos"; const val FILMS = "type:films"; const val MUSIC = "type:music"; const val PAPERS = "type:documents"; const val INSTALLS = "type:installs"; const val REST = "type:rest"
     private const val DAY = 86_400_000L
 
     val names = linkedMapOf(PHOTOS to "Photos", FILMS to "Films", MUSIC to "Music", PAPERS to "Documents", INSTALLS to "Install files", REST to "Everything else",
-        "clear:large" to "Large files", "clear:media" to "Old films and music", "clear:downloads" to "Old downloads", "clear:shots" to "Old screenshots", "clear:installs" to "Old install files", COPIES to "Copies", CACHE to "App cache", APPS to "Unused apps")
+        "clear:large" to "Large files", "clear:media" to "Old films and music", "clear:downloads" to "Old downloads", "clear:shots" to "Old screenshots", "clear:installs" to "Old install files", COPIES to "Copies", CACHE to "App cache", APPS to "Unused apps", ALL_APPS to "Apps", ROOM to "Make room", RECENT to "Recent", KEPT to "Favourites")
     /** What puts a file there, in words, under its title. */
     val why = mapOf("clear:large" to "500 MB and over", "clear:media" to "unchanged for three months", "clear:downloads" to "here for over a month", "clear:shots" to "over a month old", "clear:installs" to "over a week old")
     val said = mapOf(PHOTOS to "photo", FILMS to "film", MUSIC to "song", PAPERS to "document")
 
-    fun isApps(path: String) = path == CACHE || path == APPS
+    fun isApps(path: String) = path == CACHE || path == APPS || path == ALL_APPS
+    /** A page of the app's own, rather than a folder, that can be gone back to. */
+    fun known(path: String) = path in names
     /** A lot of files, rather than a folder, the bin or the copies. */
     fun has(path: String) = path.startsWith(TYPES) && path != TYPES || path.startsWith(CLEAR) && path != CLEAR
 

@@ -24,8 +24,15 @@ object Phone {
     /** What Clear out comes to, the bin, the cache and the unused apps with it. */
     @Volatile private var piled = 0L
     val worth get() = piled + binSize + Apps.cache + Apps.unused.sumOf { it.size }
-    /** His own newest pictures and films, for Home. */
-    val latest get() = (lots[Sets.PHOTOS]?.top.orEmpty() + lots[Sets.FILMS]?.top.orEmpty()).filter { !it.path.contains("/Android/") }.sortedByDescending { it.date }.take(4).map { it.item() }
+    /** His own newest files, the newest first; and how many came in the last day, and what they weigh. */
+    @Volatile var recent: List<Leaf> = emptyList(); private set
+    @Volatile var fresh: Pair<Int, Long> = 0 to 0L; private set
+    private fun newest(s: Snap) { val l = s.all.filter { !it.dir && !it.hid && !it.path.startsWith("${s.home}/Android/") }; val day = System.currentTimeMillis() - 86_400_000L; recent = l.sortedByDescending { it.date }.take(300); fresh = l.filter { it.date > day }.let { it.size to it.sumOf { f -> f.size } } }
+    /** What most of a folder's files are, as it is or as it was last time; null until anything is known. */
+    fun mostly(path: String): Kind? = snap?.let { return it.mostly[path] } ?: made[path]
+    @Volatile private var made: Map<String, Kind> = emptyMap()
+    /** What his files don't account for: the apps, and Android itself. */
+    fun apps(used: Long) = maxOf(0L, used - files)
     /** All of his files together. */
     val files get() = snap?.let { it.totals[it.home]?.size } ?: last.values.sumOf { it.size }
 
@@ -43,7 +50,7 @@ object Phone {
         if (::app.isInitialized) return; app = c.applicationContext; hands = h; binAt = bin.path
         // As it was last time, so the lines hang at once instead of waiting to be weighed
         last = runCatching { File(app.filesDir, "weights").readLines().mapNotNull { l -> l.split("\t").takeIf { it.size == 4 }?.let { it[0] to Total(it[1].toLong(), it[2].toInt(), it[3].toLong()) } }.toMap() }.getOrDefault(emptyMap())
-        lots = Sets.read(File(app.filesDir, "lots")); apps()
+        lots = Sets.read(File(app.filesDir, "lots")); made = runCatching { File(app.filesDir, "made").readLines().mapNotNull { l -> l.split("\t").takeIf { it.size == 2 }?.let { it[0] to Kind.valueOf(it[1]) } }.toMap() }.getOrDefault(emptyMap()); apps()
     }
 
     /** The apps, for Clear out: read when it opens and whenever he comes back to it. */
@@ -67,7 +74,7 @@ object Phone {
     }
 
     private fun took(s: Snap) {
-        val l = Sets.of(s); snap = s; lots = l; runCatching { File(app.filesDir, "lots").writeText(Sets.save(l)) }; runCatching { File(app.filesDir, "weights").writeText(s.totals.filter { (k, _) -> k.substringBeforeLast('/') == s.home }.map { (k, t) -> "$k\t${t.size}\t${t.files}\t${t.newest}" }.joinToString("\n")) }
+        val l = Sets.of(s); val k = s.mostly; newest(s); snap = s; lots = l; runCatching { File(app.filesDir, "made").writeText(k.filter { (p, _) -> p.removePrefix(s.home).count { it == '/' } < 4 }.entries.joinToString("\n") { "${it.key}\t${it.value.name}" }) }; runCatching { File(app.filesDir, "lots").writeText(Sets.save(l)) }; runCatching { File(app.filesDir, "weights").writeText(s.totals.filter { (k, _) -> k.substringBeforeLast('/') == s.home }.map { (k, t) -> "$k\t${t.size}\t${t.files}\t${t.newest}" }.joinToString("\n")) }
         twins = twins.map { g -> g.filter { File(it.path).exists() } }.filter { it.size > 1 }; pile(); tell(); copies()
     }
     private fun pile() { piled = Sets.worth(lots, twins.flatMap { it.drop(1) }) }
@@ -112,6 +119,4 @@ object Phone {
     fun whole() = runCatching { StatFs(Reader.HOME.path).totalBytes }.getOrDefault(1L)
     /** The figure on Home, and its unit. */
     fun left(b: Long = free()) = if (b >= 1_000_000_000) String.format(java.util.Locale.UK, if (b >= 100_000_000_000) "%.0f" else "%.1f", b / 1e9) to "GB free" else Math.round(b / 1e6).toString() to "MB free"
-    /** What the space left means for him: about how many more like his own (as Riserva does). */
-    fun more(id: String): String { val each = lots[id]?.each ?: 0L; return if (each <= 0) (if (read) "none yet" else "") else (free() / each).let { if (it >= 1_000_000) "room for plenty" else "room for " + Hang.about(it) } }
 }

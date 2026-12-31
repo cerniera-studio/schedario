@@ -439,7 +439,7 @@ class MainActivity : Activity(), Pane.Host, Panes.Calls, Viewer.Calls, Side.Call
     /** Deletes for good, file by file, so it can be seen and stopped. What's left can still be put back. It goes to dust, and the leaf fills with the room it held. */
     private fun forget(paths: Set<String>?) {
         val total = Phone.binned.filter { paths == null || it.file.path in paths }.sumOf { Phone.binWeights[it.id] ?: 0L }; val w = Doing(if (paths == null) "Emptying the bin" else "Deleting", total); val t0 = android.os.SystemClock.uptimeMillis(); val leaves = panes?.homes.orEmpty().map { it.start.leaf }; val before = Phone.free(); leaves.forEach { it.shown = before }; dust(paths)
-        working.execute { val b = hands.binned().filter { paths == null || it.file.path in paths }; hands.forget(b, w); val back = maxOf(0, Phone.free() - before); val cut = stopping
+        working.execute { val b = hands.binned().filter { paths == null || it.file.path in paths }; hands.forget(b, w); val cut = stopping; val back = if (cut) maxOf(0, Phone.free() - before) else total
             runOnUiThread { w.done(); Phone.after(emptyList()); panes?.panes?.forEach { it.reload() }; host.postDelayed({ leaves.forEach { it.climb(before) } }, maxOf(0L, 900 - (android.os.SystemClock.uptimeMillis() - t0)).let { if (still) 0 else it }); say((if (back > 1000) "${Words.size(back)} given back" else if (cut) "Stopped" else "Gone for good") + if (cut && back > 1000) ", then stopped" else "") } }
     }
     private fun dust(paths: Set<String>?) {

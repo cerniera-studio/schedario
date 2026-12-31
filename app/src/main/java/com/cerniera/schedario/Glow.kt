@@ -46,11 +46,14 @@ object Sky {
         if (r > 0) { silk(c, p, l, -1f, .05f, 34, 4.2f, col, a, mode); silk(c, p, l, .6f, -.5f, 12, 3f, col, a * .5f, mode) } else silk(c, p, l, -.35f, 1f, 26, 4.4f, col, a, mode)
         silk(c, p, t, .25f, -1f, 20, 4.6f, col, a * .8f, mode)
     }
+    /** The rail's own edge, for what must stop at it. */
+    fun shore(w: Float, h: Float, r: Float) = curve(lines(w, h, r).first)
     private var kept: Triple<String, Path, Path>? = null; private val p = Paint()
     /** The two bright edges, drawn sharp over the picture. */
-    fun edges(c: Canvas, w: Float, h: Float, r: Float) {
+    fun edges(c: Canvas, w: Float, h: Float, r: Float, a: Float = 1f) {
         val n = Kit.dark; val k = "$w|$h|$r"; val q = kept?.takeIf { it.first == k } ?: lines(w, h, r).let { Triple(k, curve(it.first), curve(it.second)) }.also { kept = it }
-        fun edge(e: Path, s: Shader?, colour: Int) { p.fresh(); p.style = Paint.Style.STROKE; p.strokeWidth = 1.4f; p.color = colour; p.shader = s; p.setShadowLayer(13f, 0f, 0f, if (n) 0xFF7FD39A.toInt() else 0x807FD39A.toInt()); c.drawPath(e, p); c.drawPath(e, p) }
+        fun edge(e: Path, s: Shader?, colour: Int) { p.fresh(); p.style = Paint.Style.STROKE; p.strokeWidth = 1.4f; p.color = colour; p.shader = s; p.setShadowLayer(13f, 0f, 0f, withAlpha(0xFF7FD39A.toInt(), (if (n) 1f else .5f) * a)); if (s == null) p.alpha = (p.alpha * a).toInt(); c.drawPath(e, p); if (a > .5f) c.drawPath(e, p) }
+        // Behind a page of names it is only a glimmer
         if (r > 0) edge(q.second, LinearGradient(0f, 0f, 0f, h, if (n) intArrayOf(0x00CFE8C0, rgb(0xF0E2B0), rgb(0xC9EFC4), rgb(0x7FD39A)) else intArrayOf(0x00CFE8C0, rgb(0x8A6A34), rgb(0x4F7A5A), rgb(0x4F7A5A)), floatArrayOf(0f, .3f, .62f, 1f), Shader.TileMode.CLAMP), -1)
         else edge(q.second, null, if (n) 0x80A9DCB4.toInt() else 0x704F7A5A)
         edge(q.third, null, if (n) 0x60BFE6C2 else 0x504F7A5A)
@@ -64,8 +67,8 @@ object Frond {
     fun heart(w: Float, h: Float, share: Float): Pair<Float, Float> { val wide = w > 560; val x = w * if (wide) .57f else .59f; return x to mid(x, w, h, wide) }
     private fun mid(x: Float, w: Float, h: Float, wide: Boolean) = h * (if (wide) .55f else .70f) + sin(x / w * 6.1f + .7f) * if (wide) 15f else 9f
 
-    fun draw(c: Canvas, w: Float, h: Float, share: Float) {
-        val n = Kit.dark; val wide = w > 560; val big = 13 + 30 * minOf(1f, share.pow(.55f) * 1.7f); val a = w * if (wide) .40f else .30f; val b = w * if (wide) .745f else .88f; val cy = h * if (wide) .55f else .70f
+    fun draw(c: Canvas, w: Float, h: Float, share: Float, from: Float = 0f) {
+        val n = Kit.dark; val wide = w > 560; val big = 13 + 30 * minOf(1f, share.pow(.55f) * 1.7f); val a = maxOf(w * if (wide) .40f else .30f, minOf(from, w * .55f)); val b = w * if (wide) .745f else .88f; val cy = h * if (wide) .55f else .70f
         fun mid(x: Float) = mid(x, w, h, wide)
         fun th(x: Float): Float { val u = (x - a) / (b - a); return if (u <= 0 || u >= 1) 0f else big * sin(PI1 * u.pow(.86f)).coerceAtLeast(0f).pow(.92f) }
         for (i in 0 until 7) {
@@ -97,7 +100,7 @@ class Ribbon(val w: Float, private val sizes: LongArray) {
     private class Turn(val x: Float, val s: Float, val up: Boolean)
     private val turns: List<Turn>
     init {
-        val lead = if (wide) 128f else 15f; val end = if (wide) 30f else 15f; val room = w - lead - end; val least = minOf(if (wide) 82f else 60f, room / n); val ex = FloatArray(n) { (sizes[it] / all).pow(.6f) }; val sum = ex.sum().coerceAtLeast(.001f); wd = FloatArray(n) { least + (room - least * n) * ex[it] / sum }
+        val lead = if (wide) 128f else 12f; val end = if (wide) 30f else 12f; val room = w - lead - end; val least = minOf(if (wide) 82f else 60f, room / n); val ex = FloatArray(n) { (sizes[it] / all).pow(.6f) }; val sum = ex.sum().coerceAtLeast(.001f); wd = FloatArray(n) { least + (room - least * n) * ex[it] / sum }
         var x = lead; spans = wd.map { v -> val a = x; x += v; a to x }; hh = FloatArray(n) { 34 + 11 * minOf(1f, (sizes[it] / all).pow(.34f) * 1.1f) }
         fun rest(a: Float, b: Float, m: Float) { kx += a; kh += b; km += m }
         rest(if (wide) 96f else 3f, .6f, if (wide) 5f else 3f); for (i in 0 until n) { rest((spans[i].first + spans[i].second) / 2, hh[i], 0f); if (i < n - 1) rest(spans[i].second, 12 + .10f * minOf(wd[i], wd[i + 1]), if (i % 2 == 1) 6f else -6f) }; rest(w - 3, .6f, -3f)

@@ -104,7 +104,7 @@ class Panes(private val act: Activity, host: Pane.Host, private val calls: Calls
         rw = if (mode == Mode.ONE && w >= 700 * d) act.px(if (short) 148 else 164) + bars.left else 0; rail.visibility = if (rw > 0) VISIBLE else GONE; if (rw > 0) { rail.shape(short, Rect(bars.left, bars.top, 0, bars.bottom)); rail.measure(MeasureSpec.makeMeasureSpec(rw, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY)) }
         val pw = if (mode == Mode.SIDE) w / 2 else w - rw; val ph = if (mode == Mode.STACK) h / 2 else h
         panes.forEachIndexed { i, p ->
-            p.arrange(Rect(if (mode == Mode.SIDE && i == 1 || rw > 0) 0 else bars.left, if (mode == Mode.STACK && i == 1) 0 else bars.top, if (mode == Mode.SIDE && i == 0) 0 else bars.right, if (mode == Mode.STACK && i == 0) 0 else bars.bottom), rw > 0, if (mode == Mode.STACK && i == 0) maxOf(0, ime - h / 2) else ime)
+            p.shore(if (rw > 0) Triple(w / d, h / d, rw / d) else null); p.arrange(Rect(if (mode == Mode.SIDE && i == 1 || rw > 0) 0 else bars.left, if (mode == Mode.STACK && i == 1) 0 else bars.top, if (mode == Mode.SIDE && i == 0) 0 else bars.right, if (mode == Mode.STACK && i == 0) 0 else bars.bottom), rw > 0, if (mode == Mode.STACK && i == 0) maxOf(0, ime - h / 2) else ime)
             p.measure(MeasureSpec.makeMeasureSpec(if (mode == Mode.SIDE && i == 1) w - pw else pw, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(if (mode == Mode.STACK && i == 1) h - ph else ph, MeasureSpec.EXACTLY))
         }
         low.measure(MeasureSpec.makeMeasureSpec(minOf((if (mode == Mode.SIDE) pw else pw - bars.right - (if (rw > 0) 0 else bars.left)) - act.px(24), act.px(480)), MeasureSpec.EXACTLY), MeasureSpec.UNSPECIFIED)
@@ -205,7 +205,7 @@ class Panes(private val act: Activity, host: Pane.Host, private val calls: Calls
     override fun dispatchDraw(c: Canvas) {
         val w = width.toFloat(); val h = height.toFloat(); val n = Kit.dark; val k = .8f; val wd = w / d; val hd = h / d; val r = rw / d; sky.ask("$width|$height|$rw|$n", (wd * k).toInt(), (hd * k).toInt()) { it.scale(k, k); Sky.paint(it, wd, hd, r, n) }
         sky.b?.let { b -> val a = if (still) 1f else ((SystemClock.uptimeMillis() - sky.since) / 260f).coerceIn(0f, 1f); p.reset(); p.isFilterBitmap = true; p.alpha = (a * 255).toInt(); c.drawBitmap(b, null, RectF(0f, 0f, w, h), p); if (a < 1f) postInvalidateOnAnimation() }
-        c.save(); c.scale(d, d); Sky.edges(c, wd, hd, r); c.restore(); super.dispatchDraw(c); p.reset(); p.isAntiAlias = true; p.color = Tint.champ
+        c.save(); c.scale(d, d); Sky.edges(c, wd, hd, r, if (rw > 0 || homes.isNotEmpty()) 1f else .3f); c.restore(); super.dispatchDraw(c); p.reset(); p.isAntiAlias = true; p.color = Tint.champ
         when (mode) { Mode.ONE -> if (x > 0f && x < across) c.drawRect(rw + x - .6f * d, 0f, rw + x + .6f * d, h, p); Mode.SIDE -> { val m = right.left.toFloat(); c.drawRect(m - .5f * d, 0f, m + .5f * d, h, p) }; Mode.STACK -> { val m = right.top.toFloat(); c.drawRect(0f, m - .5f * d, w, m + .5f * d, p) } }
         carried?.draw(c); dust?.let { if (it.draw(c)) postInvalidateOnAnimation() else { dust = null; it.then() } }
     }

@@ -663,15 +663,16 @@ class MainActivity : Activity(), Pane.Host, Panes.Calls, Viewer.Calls, Side.Call
         s.body.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
             override fun onViewAttachedToWindow(v: View) {
                 val panel = s.body.parent.parent as View
+                var want = 0
                 fun stand(up: Int) {
                     val at = panel.layoutParams as FrameLayout.LayoutParams
                     s.body.setPadding(0, 0, 0, px(if (up > 0) 14 else 28)); if (at.bottomMargin != up) { at.bottomMargin = up; panel.layoutParams = at }
                 }
                 // Up at once; down only when the keyboard has truly gone, not while Android is still making up its mind
-                val sink = Runnable { stand(0) }
+                val sink = Runnable { if (want == 0) stand(0) }
                 fun heard(i: android.view.WindowInsets?) {
                     val up = i?.getInsets(android.view.WindowInsets.Type.ime())?.bottom ?: 0
-                    if (up > 0) { panel.removeCallbacks(sink); panel.post { stand(up) } } else if ((panel.layoutParams as FrameLayout.LayoutParams).bottomMargin > 0) { panel.removeCallbacks(sink); panel.postDelayed(sink, 260) }
+                    want = up; panel.removeCallbacks(sink); if (up > 0) panel.post { if (want > 0) stand(want) } else panel.postDelayed(sink, 260)
                 }
                 panel.setOnApplyWindowInsetsListener { _, i -> heard(i); i }; heard(panel.rootWindowInsets); panel.requestApplyInsets()
             }

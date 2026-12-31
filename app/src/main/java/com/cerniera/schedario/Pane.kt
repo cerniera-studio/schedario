@@ -97,13 +97,13 @@ class Pane(ctx: Context, val side: Int, private val host: Host) : ViewGroup(ctx)
         override fun settings() = host.settings(this@Pane)
         override fun empty() = host.headAct(this@Pane)
     })
-    private val roll = object : ScrollView(ctx) { init { isVerticalScrollBarEnabled = false; overScrollMode = OVER_SCROLL_NEVER; isFillViewport = false; clipChildren = false; clipToPadding = false; addView(start, LayoutParams(-1, -2)) } }
+    private val roll = object : ScrollView(ctx) { init { isVerticalScrollBarEnabled = false; overScrollMode = OVER_SCROLL_NEVER; isFillViewport = false; clipChildren = false; clipToPadding = false; isVerticalFadingEdgeEnabled = true; setFadingEdgeLength(ctx.px(18)); addView(start, LayoutParams(-1, -2)) }; override fun getBottomFadingEdgeStrength() = 0f }
 
     // ---- The list ------------------------------------------------------------------------------------------
 
     /** The hold is timed here, not by the list, which forgets it when it is refreshed under the finger. */
     private var touched: String? = null; private var hx = 0f; private var hy = 0f; private var finger = false
-    private val holding = Hold(this) { val was = touched ?: return@Hold; cellAt(hx, hy)?.item?.takeIf { it.path == was && !Sets.known(was) }?.let { touched = null; host.held(this, it, hx + grid.left, hy + grid.top) } }
+    private val holding = Hold(this) { val was = touched ?: return@Hold; cellAt(hx, hy)?.item?.takeIf { it.path == was && !Sets.known(was) }?.let { touched = null; if (host.choosing(this) && was !in host.chosen(this)) (grid as Grid).rub(was) else host.held(this, it, hx + grid.left, hy + grid.top) } }
 
     /** A finger sliding across while files are being chosen takes all it passes, from the first to where it is. */
     private inner class Rub(val at: Int, val on: Boolean, val was: Set<String>) { var x = 0f; var y = 0f }
@@ -121,7 +121,7 @@ class Pane(ctx: Context, val side: Int, private val host: Host) : ViewGroup(ctx)
                     val dx = abs(e.x - hx); val dy = abs(e.y - hy)
                     if (dx > slop || dy > slop) {
                         holding.stop(); val t = touched; touched = null
-                        if (t != null && host.choosing(this@Pane) && dx > dy * 1.15f) { val n = items.indexOfFirst { it.path == t }; if (n >= 0) { val was = host.chosen(this@Pane); rub = Rub(n, t !in was, was).also { it.x = e.x; it.y = e.y }; parent.requestDisallowInterceptTouchEvent(true); val x = MotionEvent.obtain(e).apply { action = MotionEvent.ACTION_CANCEL }; super.dispatchTouchEvent(x); x.recycle(); rubbed(rub!!); postOnAnimation(rolling); return true } }
+                        if (t != null && host.choosing(this@Pane) && dx > dy * 1.15f) { val n = items.indexOfFirst { it.path == t }; if (n >= 0) { hx = e.x; hy = e.y; rub(t); return true } }
                     }
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> { finger = false; holding.stop(); if (rub != null) { rub = null; removeCallbacks(rolling); return true } }
@@ -129,6 +129,8 @@ class Pane(ctx: Context, val side: Int, private val host: Host) : ViewGroup(ctx)
             }
             return super.dispatchTouchEvent(e)
         }
+        /** Held, or slid from, while choosing: from here every file the finger passes is taken with it, up, down or across. */
+        fun rub(t: String) { val n = items.indexOfFirst { it.path == t }; if (n < 0) return; val was = host.chosen(this@Pane); val r = Rub(n, t !in was, was).also { it.x = hx; it.y = hy }; rub = r; parent.requestDisallowInterceptTouchEvent(true); val now = SystemClock.uptimeMillis(); val x = MotionEvent.obtain(now, now, MotionEvent.ACTION_CANCEL, hx, hy, 0); super.dispatchTouchEvent(x); x.recycle(); rubbed(r); postOnAnimation(rolling) }
         // Files fade as they go up under the head, and never at the foot, where the dock floats over them
         override fun getBottomFadingEdgeStrength() = 0f
     }
@@ -154,7 +156,7 @@ class Pane(ctx: Context, val side: Int, private val host: Host) : ViewGroup(ctx)
         override fun getItemViewType(n: Int) = if (lines[n].l.heads) 1 else 0
         override fun getView(n: Int, old: View?, parent: ViewGroup): View {
             val l = lines[n]; val s = old as? Strip ?: Strip(context)
-            if (l.l.heads) s.set(l, { Heading(context).also { h -> h.setOnClickListener { tick(); groups?.getOrNull(h.group)?.let { q -> if (q.items.none { Sets.known(it.path) }) host.together(this@Pane, q.items) } } } }) { v, k -> groups?.getOrNull(k.group)?.let { q -> (v as Heading).show(k.group, q.name, if (path == Sets.ROOM) "" else "${Words.count(q.items.size, "item")}, ${Words.size(q.items.sumOf { it.size })}") } }
+            if (l.l.heads) s.set(l, { Heading(context).also { h -> h.setOnClickListener { tick(); groups?.getOrNull(h.group)?.let { q -> if (q.items.none { Sets.known(it.path) }) host.together(this@Pane, q.items) } } } }) { v, k -> groups?.getOrNull(k.group)?.let { q -> (v as Heading).show(k.group, q.name, if (path == Sets.ROOM || l.l.slots.size > 1) "" else "${Words.count(q.items.size, "item")}, ${Words.size(q.items.sumOf { it.size })}") } }
             else s.set(l, { Cell(context).also { c -> c.isClickable = true; c.isFocusable = true; c.setOnClickListener { tapped(c) }; c.setOnLongClickListener { if (!finger && path != TWINS && !Sets.isApps(path)) c.item?.let { if (!Sets.known(it.path)) host.choose(this@Pane, it) }; true } } }) { v, k -> cell(v as Cell, k.item, l.way) }
             return s
         }
@@ -246,6 +248,7 @@ val rest = g.drop(k); if (rest.isNotEmpty()) Guide.lines(rest.sumOf { it.items.s
         }
         private fun wave(q: Path, w: Float, close: Boolean) { q.rewind(); val t = edge.top.toFloat(); fun y(v: Float) = t + v * k * d
             if (close) { q.moveTo(0f, 0f); q.lineTo(w, 0f); q.lineTo(w, y(98f)) } else q.moveTo(w, y(98f)); q.cubicTo(w * .8f, y(82f), w * .72f, y(128f), w * .5f, y(120f)); q.cubicTo(w * .3f, y(113f), w * .24f, y(146f), 0f, y(140f)); if (close) q.close() }
+        override fun draw(c: Canvas) { val q = shored; if (q == null) super.draw(c) else { val s = c.save(); c.clipPath(q); super.draw(c); c.restoreToCount(s) } }
         override fun onDraw(c: Canvas) {
             val w = width.toFloat(); val h = height.toFloat(); val at = if (seek != null) Sets.DOWNLOADS else path; val s = Skin.of(at, Reader.HOME.path); val z = "$at|$s|$width|$height"
             if (z != key) { key = z; val b = Skin.picture(s); val q = Cut.of(at, s); val j = maxOf(w / b.width, h * 1.25f / b.height) * if (s == Skin.FILMS) 1.02f else 1.18f; m.setTranslate(-b.width / 2f, -b.height * (if (s == Skin.FILMS) .40f else .42f)); m.postScale(if (q.flip) -j else j, j); if (s != Skin.FILMS) m.postRotate(((q.turn + 90) % 180 - 90) * .5f); m.postTranslate(w * (.5f + q.dx * .2f), h * .5f); hide = BitmapShader(b, Shader.TileMode.MIRROR, Shader.TileMode.MIRROR).apply { setLocalMatrix(m) }; wave(f, w, true); wave(e, w, false) }
@@ -300,16 +303,20 @@ val rest = g.drop(k); if (rest.isNotEmpty()) Guide.lines(rest.sumOf { it.items.s
     /** How much of the foot the dock takes, for what floats above it. */
     val footH get() = height - dockTop
 
+    /** With a rail beside it, a page's head flows up to the rail's own bright edge and stops there. */
+    private var shored: Path? = null; private var shoreOf: Triple<Float, Float, Float>? = null
+    fun shore(t: Triple<Float, Float, Float>?) { if (t == shoreOf) return; shoreOf = t; shored = t?.let { (w, h, r) -> Sky.shore(w, h, r).apply { lineTo(w + 60, h + 40); lineTo(w + 60, -40f); close(); transform(Matrix().apply { setTranslate(-r, 0f); postScale(d, d) }) } }; hero.invalidate() }
     fun arrange(e: Rect, rail: Boolean, keyboard: Int) { if (edge != e || outer != rail || ime != keyboard) { edge = Rect(e); outer = rail; ime = keyboard; requestLayout() } }
 
     override fun onMeasure(ws: Int, hs: Int) {
         val w = MeasureSpec.getSize(ws); val h = MeasureSpec.getSize(hs); setMeasuredDimension(w, h); if (w == 0 || h == 0) return
         fun View.at(a: Int, b: Int) = measure(MeasureSpec.makeMeasureSpec(maxOf(0, a), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(maxOf(0, b), MeasureSpec.EXACTLY))
-        val inH = h - edge.top - edge.bottom; val inW = w - edge.left - edge.right; aside = inH < 520 * d && inW >= 560 * d
+        val inH = h - edge.top - edge.bottom; val inW = w - edge.left - edge.right; aside = inH < 520 * d && inW >= 520 * d
         dock.at(if (aside) maxOf(dp(304), minOf(dp(430), (inW * .44f).toInt() - dp(if (outer) 34 else 12))) else minOf(inW - dp(24), dp(430)), 0); val low = if (ime > edge.bottom) ime + dp(8) else edge.bottom + dp(if (edge.bottom > 0) 6 else 12); dockTop = h - low - dock.room
         // Android keeps a page's last measure while its width is the same, so it's told when anything else has changed
-        val foot = edge.bottom + dp(12) + dock.slim + dp(8); if (start.safe != edge || start.rail != outer || start.room != h || start.foot != foot) { start.safe = Rect(edge); start.rail = outer; start.room = h; start.foot = foot; start.forceLayout(); roll.forceLayout() }
-        roll.at(w, h); hero.at(w, 0)
+        val foot = edge.bottom + dp(12) + dock.slim + dp(8); val clear0 = Rect(edge.left, 0, edge.right, edge.bottom); if (start.safe != clear0 || start.rail != outer || start.room != h - edge.top || start.foot != foot) { start.safe = clear0; start.rail = outer; start.room = h - edge.top; start.foot = foot; start.forceLayout(); roll.forceLayout() }
+        // It rolls away under the phone's own bar, never through it
+        roll.at(w, h - edge.top); hero.at(w, 0)
         val l = edge.left + dp(if (outer) 38 else 20); val r = edge.right + dp(20); val cw = w - l - r; val head = hero.measuredHeight - (56 * hero.k * d).toInt(); listTop = head
         if (well.visibility == VISIBLE) { well.at(cw, dp(54)); listTop = hero.measuredHeight - (16 * hero.k * d).toInt() + dp(54) }
         if (note.visibility == VISIBLE) { note.measure(MeasureSpec.makeMeasureSpec(cw, MeasureSpec.EXACTLY), 0); listTop = hero.measuredHeight - dp(6) + note.measuredHeight }
@@ -320,7 +327,7 @@ val rest = g.drop(k); if (rest.isNotEmpty()) Guide.lines(rest.sumOf { it.items.s
     override fun onLayout(ch: Boolean, l: Int, t: Int, r: Int, b: Int) {
         val w = r - l; val h = b - t
         fun View.put(x: Int, y: Int) = layout(x, y, x + measuredWidth, y + measuredHeight)
-        val x = edge.left + dp(if (outer) 38 else 20); roll.put(0, 0); grid.put(0, listTop); hero.put(0, 0); if (well.visibility == VISIBLE) well.put(x, hero.measuredHeight - (16 * hero.k * d).toInt()); if (note.visibility == VISIBLE) note.put(x, hero.measuredHeight - dp(6)); empty.put(x, listTop + dp(34)); rail.put(w - edge.right - rail.measuredWidth + dp(1), listTop + dp(10))
+        val x = edge.left + dp(if (outer) 38 else 20); roll.put(0, edge.top); grid.put(0, listTop); hero.put(0, 0); if (well.visibility == VISIBLE) well.put(x, hero.measuredHeight - (16 * hero.k * d).toInt()); if (note.visibility == VISIBLE) note.put(x, hero.measuredHeight - dp(6)); empty.put(x, listTop + dp(34)); rail.put(w - edge.right - rail.measuredWidth + dp(1), listTop + dp(10))
         // It grows upwards from where it stands
         dock.put(if (aside) edge.left + dp(if (outer) 26 else 12) else edge.left + (w - edge.left - edge.right - dock.measuredWidth) / 2, dockTop + dock.room - dock.measuredHeight)
         // Only when the room itself has changed: setting the list again asks for another layout

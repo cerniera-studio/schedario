@@ -37,6 +37,11 @@ class NamesTest {
         val d = tmp.newFolder(); for (n in listOf("1", "2", "3")) File(d, n).writeText(n); val h = Hands(File(tmp.root, "bin"))
         assertNotNull(h.renameAll(listOf(File(d, "1") to "a", File(d, "2") to "3")).problem); assertNotNull(h.renameAll(listOf(File(d, "1") to "a", File(d, "2") to "a")).problem); assertNotNull(h.renameAll(listOf(File(d, "1") to "a", File(d, "9") to "b")).problem); assertEquals(listOf("1=1", "2=2", "3=3"), words(d))
     }
+    @Test fun oneZipHoldsThemAllAndTouchesNone() {
+        val d = tmp.newFolder(); File(d, "in").mkdir(); File(d, "in/a.txt").writeText("a"); File(d, "b.txt").writeText("b"); File(d, "All.zip").writeText("another"); val h = Hands(File(tmp.root, "bin")); val r = h.zip(listOf(File(d, "in"), File(d, "b.txt")), "All"); assertNull(r.problem); assertEquals("never written over", "All (2).zip", r.steps[0].second.name); assertEquals("another", File(d, "All.zip").readText())
+        java.util.zip.ZipFile(r.steps[0].second).use { z -> assertEquals(setOf("in/", "in/a.txt", "b.txt"), z.entries().toList().map { it.name }.toSet()); assertEquals("a", z.getInputStream(z.getEntry("in/a.txt")).reader().readText()) }; assertTrue(File(d, "in/a.txt").exists()); assertNull(h.undo(r)); assertFalse(r.steps[0].second.exists())
+        assertNotNull(h.zip(listOf(File(d, "b.txt")), "Cut", object : Hands.Watch { override val stop get() = true }).problem); assertEquals(3, d.list()!!.size)
+    }
     @Test fun aRenameCutShortLosesNothing() { val d = tmp.newFolder(); File(d, Hands.ASIDE + "4-Letter.txt").writeText("words"); Hands(File(tmp.root, "bin")).tidy(d); assertEquals(listOf("Letter.txt=words"), words(d)) }
     @Test fun aFolderIsMadeOfWhatItMostlyHolds() { val s = Snap("/s", listOf("/s/T/a.jpg", "/s/T/b.jpg", "/s/T/U/c.pdf", "/s/T/U/d.xyz").map { Leaf(it, 1, 1, false, false) }); assertEquals(Kind.IMAGE, s.mostly["/s/T"]); assertEquals(Kind.PDF, s.mostly["/s/T/U"]) }
 }

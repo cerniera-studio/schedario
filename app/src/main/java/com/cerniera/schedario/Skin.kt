@@ -32,7 +32,7 @@ object Tint {
     val mute get() = pick(0xFFB2B2A6, 0xFF5C5548)
     val champ get() = pick(0xFFE3C68F, 0xFF76531F)
     val line get() = pick(0x2EF6F1E6, 0x2E1D1B19)
-    val glass get() = pick(0xF0161F1A, 0xF5FAF6EC)
+    val glass get() = pick(0xFC131B17, 0xFCFAF6EC)
     val red get() = pick(0xFFF2747A, 0xFFA5161E)
     val foil get() = if (Kit.dark) intArrayOf(0xFFF3D795.toInt(), 0xFFC9A052.toInt()) else intArrayOf(0xFFA97C3A.toInt(), 0xFF76531F.toInt())
     val onFoil get() = pick(0xFF1B1509, 0xFFFFF8EA)
@@ -42,7 +42,7 @@ object Tint {
 /** A mark written the way SVG writes one, so the app draws exactly the outlines that were approved. */
 object Trace {
     fun of(s: String): Path {
-        val p = Path(); var i = 0; var x = 0f; var y = 0f; var sx = 0f; var sy = 0f; var op = 'M'
+        val p = Path(); var i = 0; var x = 0f; var y = 0f; var sx = 0f; var sy = 0f; var op = 'M'; var hx = 0f; var hy = 0f
         fun more(): Boolean { while (i < s.length && (s[i] == ' ' || s[i] == ',')) i++; return i < s.length && (s[i].isDigit() || s[i] == '-' || s[i] == '.') }
         fun n(): Float { more(); val a = i; if (s[i] == '-') i++; var dot = false; while (i < s.length && (s[i].isDigit() || s[i] == '.' && !dot)) { if (s[i] == '.') dot = true; i++ }; return s.substring(a, i).toFloat() }
         // An arc's two switches may be written with nothing between them
@@ -56,7 +56,9 @@ object Trace {
                 'H' -> { x = ox + n(); p.lineTo(x, y) }
                 'V' -> { y = oy + n(); p.lineTo(x, y) }
                 'Q' -> { val a = ox + n(); val b = oy + n(); x = ox + n(); y = oy + n(); p.quadTo(a, b, x, y) }
-                'C' -> { val a = ox + n(); val b = oy + n(); val c = ox + n(); val e = oy + n(); x = ox + n(); y = oy + n(); p.cubicTo(a, b, c, e, x, y) }
+                'C' -> { val a = ox + n(); val b = oy + n(); val c = ox + n(); val e = oy + n(); x = ox + n(); y = oy + n(); p.cubicTo(a, b, c, e, x, y); hx = 2 * x - c; hy = 2 * y - e }
+                // Carries on from the curve before, as smoothly as it left it
+                'S' -> { val c = ox + n(); val e = oy + n(); x = ox + n(); y = oy + n(); p.cubicTo(hx, hy, c, e, x, y); hx = 2 * x - c; hy = 2 * y - e }
                 'A' -> { val rx = n(); val ry = n(); n(); val big = flag(); val way = flag(); val tx = ox + n(); val ty = oy + n(); arc(p, x, y, rx, ry, big, way, tx, ty); x = tx; y = ty }
                 'Z' -> { p.close(); x = sx; y = sy }
                 else -> return p
@@ -166,9 +168,9 @@ object Folder {
 
     /**
      * In dp, at the canvas's own corner. [id]: whose cut it is; none for the six of Home, which are the material's
-     * own best view. [inner]: words will stand on it. [lx], [ly]: where the light is, -1 to 1, as the phone is tilted.
+     * own best view. [inner]: words will stand on it, from [words] down. [lx], [ly]: where the light is, -1 to 1, as the phone is tilted.
      */
-    fun draw(c: Canvas, w: Float, h: Float, s: Skin, id: String?, k: Float = 0f, inner: Boolean = false, now: Boolean = false, lx: Float = 0f, ly: Float = 0f, shine: Float = 0f, mark: Boolean = true, shadow: Boolean = true) {
+    fun draw(c: Canvas, w: Float, h: Float, s: Skin, id: String?, k: Float = 0f, inner: Boolean = false, now: Boolean = false, lx: Float = 0f, ly: Float = 0f, shine: Float = 0f, mark: Boolean = true, shadow: Boolean = true, words: Float = h * .60f) {
         val f = kept(w, h, k, 0f); p.reset(); p.isAntiAlias = true
         if (shadow) { p.color = 0xFF0A0F0C.toInt(); if (k > .02f) p.setShadowLayer(17f, 0f, 0f, withAlpha(0xFFFFD98A.toInt(), .75f * k)) else p.setShadowLayer(11f, 0f, 5f, if (Kit.dark) 0xA0000000.toInt() else 0x66000000); c.drawPath(f, p); p.clearShadowLayer() }
         val skin = hide(s, id, w, h); p.shader = skin; p.isFilterBitmap = true; if (id != null) p.colorFilter = Cut.of(id, s).shade; c.drawPath(f, p); p.colorFilter = null
@@ -177,7 +179,7 @@ object Folder {
         // A tilted phone runs a band of light across: added to the material's own brightness, so threads and veins flare and the folds stay dark
         if (shine > 0f) {
             val at = .5f + .72f * lx; val x = w * at; val y = h * (.5f + .3f * ly); val a = shine.coerceAtMost(1f); val b = w * .42f
-            val band = LinearGradient(x - b, y - b * .55f, x + b, y + b * .55f, intArrayOf(0, withAlpha(0xFFFFF1D2.toInt(), .30f * a), withAlpha(-1, .95f * a), withAlpha(0xFFFFF1D2.toInt(), .30f * a), 0), floatArrayOf(0f, .30f, .5f, .70f, 1f), Shader.TileMode.CLAMP)
+            val band = LinearGradient(x - b, y - b * .55f, x + b, y + b * .55f, intArrayOf(0, withAlpha(0xFFFFF1D2.toInt(), .20f * a), withAlpha(-1, .62f * a), withAlpha(0xFFFFF1D2.toInt(), .20f * a), 0), floatArrayOf(0f, .30f, .5f, .70f, 1f), Shader.TileMode.CLAMP)
             p.blendMode = BlendMode.PLUS; p.shader = ComposeShader(skin, band, BlendMode.MULTIPLY); c.drawPath(f, p); p.blendMode = null
         }
         if (inner) wash(LinearGradient(0f, h * .3f, 0f, h, intArrayOf(0x00050A08, 0xA0050A08.toInt(), 0xD8050A08.toInt()), floatArrayOf(0f, .55f, 1f), Shader.TileMode.CLAMP))
@@ -186,7 +188,7 @@ object Folder {
         val e = kept(w, h, k, .8f); p.style = Paint.Style.STROKE; p.strokeWidth = 1.4f
         p.shader = LinearGradient(w * .5f * lx, h * .3f * ly, w * (.7f + .5f * lx), h * (1 + .3f * ly), intArrayOf(0xD8FFFFFF.toInt(), 0x66FFFFFF, 0x2EFFFFFF, 0x80FFFFFF.toInt()), floatArrayOf(0f, .35f, .7f, 1f), Shader.TileMode.CLAMP); c.drawPath(e, p); p.shader = null
         if (k > 0f) { p.color = withAlpha(0xFFFFECBE.toInt(), k); p.strokeWidth = 2.2f; p.setShadowLayer(10f, 0f, 0f, withAlpha(0xFFFFD98A.toInt(), k)); c.drawPath(e, p); p.clearShadowLayer() }
-        if (mark) { val q = if (inner) minOf(38f, w * .24f) else minOf(38f, w * .31f); val y = if (inner) h * .37f else h * .565f; Ico.draw(c, s.path, w / 2 + .5f, y + 1.2f, q, 0x90000000.toInt(), p, 2.6f); Ico.draw(c, s.path, w / 2, y, q, -1, p, 1.75f) }
+        if (mark) { val top = h * .13f; val q = if (inner) minOf(38f, w * .24f, words - top - 8).coerceAtLeast(20f) else minOf(38f, w * .31f); val y = if (inner) (top + words - 2) / 2 else h * .565f; Ico.draw(c, s.path, w / 2 + .5f, y + 1.2f, q, 0x90000000.toInt(), p, 2.6f); Ico.draw(c, s.path, w / 2, y, q, -1, p, 1.75f) }
         if (now && k < .5f) { p.reset(); p.isAntiAlias = true; p.color = Tint.PALE; p.setShadowLayer(9f, 0f, 0f, 0xFFFFD98A.toInt()); c.drawCircle(w - 17, h * .085f + 18, 4.2f, p); p.clearShadowLayer() }
     }
     fun forget() { hides.evictAll() }
@@ -201,7 +203,7 @@ class Tilt(c: Context, private val turned: () -> Int, private val move: () -> Un
     private var on = false; private var bx = 0f; private var by = 0f; private var set = false; private var last = 0L
     var x = 0f; private set; var y = 0f; private set
     /** How bright the band is: more, the further the phone has gone from how it was held. */
-    val shine get() = if (held) 1f else (.30f + sqrt(x * x + y * y) * .9f).coerceAtMost(1f)
+    val shine get() = if (held) 1f else (.14f + sqrt(x * x + y * y) * 1.0f).coerceAtMost(1f)
     /** Fixed for the emulator's pictures. */
     private var held = false
     fun hold(at: Float?) { held = at != null; x = at ?: 0f; y = 0f; move() }

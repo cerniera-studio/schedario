@@ -135,7 +135,7 @@ if not A16 and ONE:
     sh("appops", "set", PKG, "GET_USAGE_STATS", "allow"); s = go("--es", "right", "clear:", "--ei", "now", "1"); s = until(lambda s: pane(s)["cells"] and not any("Tap to allow" in w for w in s["says"]), 40); time.sleep(1); s = state(); shot("02h-make-room-weighed"); say("App cache" in names(s) and "Copies" in pane(s)["items"], f"With access, the apps are weighed: {pane(s)['items']}")
     s = open_at("--es", "right", "clear:cache", "--ei", "now", "1"); time.sleep(1); shot("02i-app-cache"); say(len(pane(s)["cells"]) > 1, f"Each app's cache: {pane(s)['items'][:4]}"); s = open_at("--es", "right", "type:apps", "--ei", "now", "1"); shot("02j-apps"); say(len(pane(s)["cells"]) > 1, "The apps, by size")
     s = open_at("--es", "right", "recent:", "--ei", "now", "1"); time.sleep(1); shot("02k-recent"); say(len(pane(s)["items"]) > 5, f"Recent, from every folder: {pane(s)['items'][:3]}")
-    s = go("--es", "tilt", "-0.7"); until(lambda s: s.get("read"), 40); time.sleep(1); shot("02l-light-left"); go("--es", "tilt", "0.7", stop=False); time.sleep(1); shot("02m-light-right"); go("--es", "tilt", "", stop=False)
+    s = go("--es", "tilt", "-0.45"); until(lambda s: s.get("read"), 40); time.sleep(1); shot("02l-light-left"); go("--es", "tilt", "0.45", stop=False); time.sleep(1); shot("02m-light-right"); go("--es", "tilt", "", stop=False)
 
     # ---- The swipe between panels, from the middle of the list ------------------------------------------------------------
     s = go("--es", "left", "Download", "--es", "right", "folders", "--ei", "now", "1"); s = until(lambda s: s.get("read") and pane(s)["cells"], 40); say(s["mode"] == "ONE" and s["now"] == 1, "Cover: one panel, the right one first")
@@ -171,23 +171,20 @@ if not A16 and ONE:
     go(*T, "folders", "--ei", "cols", "1"); time.sleep(1.5); shot("04n-folders-list"); sh("run-as", PKG, "rm", "-f", "shared_prefs/looks.xml"); shape(*COVER, 0)
 
     # ---- Choosing: the ring, the slide, the hold ----------------------------------------------------------------------------
-    s = open_at(*T, "Documents/Society"); words("Select files"); s = until(lambda s: s["choosing"]); shot("05-choosing"); a = cell(s, pane(s)["items"][1], 1); b = cell(s, pane(s)["items"][4], 1); sh("input", "motionevent", "DOWN", str(a[0]), str(a[1])); time.sleep(.05)
-    for k in range(1, 4): finger("MOVE", a[0] + 50 * k, a[1])
-    for k in range(1, 9): finger("MOVE", a[0] + 150, a[1] + (b[1] - a[1]) * k / 8)
-    s = state(); finger("UP", a[0] + 150, b[1]); s = state(); shot("05b-slid"); say(s["chosen"] == 4, f"Slid across four, four are chosen: {s['chosen']}")
+    s = open_at(*T, "Documents/Society"); words("Select files"); s = until(lambda s: s["choosing"]); shot("05-choosing"); a = cell(s, pane(s)["items"][1], 1); b = cell(s, pane(s)["items"][4], 1); finger("DOWN", *a); time.sleep(1)
+    for k in range(1, 9): finger("MOVE", a[0] + 40, a[1] + (b[1] - a[1]) * k / 8)
+    s = state(); shot("05b-slid"); finger("UP", a[0] + 40, b[1]); s = state(); say(s["chosen"] == 4 and pane(s)["path"] == "Documents/Society", f"Slid down over four, four are chosen: {s['chosen']}")
     words("All"); s = until(lambda s: s["chosen"] == 12); say(s["chosen"] == 12, f"All: {s['chosen']}"); words("Rename"); until(lambda s: s["naming"]); time.sleep(3); sh("input", "text", "Minutes"); time.sleep(1); shot("05c-names-as-typed"); words("Preview"); s = until(lambda s: s["sheet"]); time.sleep(1.5); shot("05d-preview"); k = starts(state(), "Rename 12"); words(k) if k else say(False, f"no Rename: {list(s['says'])}"); s = until(lambda s: "renamed" in s["said"]); shot("05e-renamed"); got = sh("ls /sdcard/Documents/Society").split("\n"); say("Minutes 01" in " ".join(got) and "Minutes 12" in " ".join(got), f"Twelve renamed at once: {s['said']}, {got[:3]}")
     act("Undo"); until(lambda s: "back" in s["said"].lower()); say(there("Documents/Society/Seed order 2027.pdf") and "Minutes 0" not in sh("ls /sdcard/Documents/Society"), "And all twelve have their names back")
     s = open_at("--es", "left", "folders", "--es", "right", "Download", "--ei", "now", "1"); a = cell(s, "Ferry timetable.pdf", 1); finger("DOWN", *a); s = until(lambda s: s["menu"], 6); shot("05f-held"); say(s["menu"] and s["chosen"] == 1, "What can be done comes up during the hold"); finger("UP", *a); s = state(1.5); say(s["menu"] and s["chosen"] == 1, "And stays when the finger lifts")
     tap(mid(s["says"][starts(s, pane(s)["heads"][0] + ", ")])); s = state(1.2); say(s["chosen"] > 1, f"A heading chooses all under it: {s['chosen']}"); back(); s = until(lambda s: not s["choosing"]); say(not s["menu"] and pane(s)["path"] == "Download", "Back puts them down and nothing else")
 
     # ---- Move: walked to, and put down ------------------------------------------------------------------------------------------
-    n = "Ferry timetable.pdf"; s = open_at(*T, "Download"); hold(cell(s, n, 1)); until(lambda s: s["chosen"]); words("Move"); s = until(lambda s: s["clip"]); shot("05g-in-hand"); words("Back"); s = until(lambda s: pane(s)["path"] == "folders" or pane(s)["home"]); 
-    if pane(s)["home"]: words("View all"); s = until(lambda s: pane(s)["path"] == "folders")
-    time.sleep(1); s = state(); tap(cell(s, "Trips", 1)); s = until(lambda s: pane(s)["path"] == "Trips"); shot("05h-put-here"); words("Put here"); s = until(lambda s: "moved" in s["said"]); say(there(f"Trips/{n}") and not there(f"Download/{n}"), f"Moved, by walking there: {s['said']}"); act("Undo"); until(lambda s: "back" in s["said"].lower()); say(there(f"Download/{n}"), "And back")
+    n = "Ferry timetable.pdf"; s = open_at(*T, "Download"); hold(cell(s, n, 1)); until(lambda s: s["chosen"]); words("Move"); s = until(lambda s: s["clip"]); shot("05g-in-hand"); words("Back"); s = until(lambda s: pane(s)["home"] or pane(s)["path"] == "folders"); say(s["clip"], "Still in hand on the way"); s = go("--es", "right", "Trips", stop=False); s = until(lambda s: pane(s)["path"] == "Trips" and "Put here" in s["says"]); shot("05h-put-here"); words("Put here"); s = until(lambda s: "moved" in s["said"]); say(there(f"Trips/{n}") and not there(f"Download/{n}"), f"Moved, by walking there: {s['said']}"); act("Undo"); until(lambda s: "back" in s["said"].lower()); say(there(f"Download/{n}"), "And back")
 
     # ---- Favourites, and one zip ------------------------------------------------------------------------------------------------------
-    s = open_at(*T, "folders"); hold(cell(s, "Trips", 1)); until(lambda s: s["chosen"]); words("More about these"); words("Add to Favourites"); until(lambda s: "Favourites" in s["said"]); words("Favourites"); s = until(lambda s: pane(s)["path"] == "kept:" and pane(s)["cells"]); shot("05i-favourites"); say("Trips" in pane(s)["items"], "In Favourites, a tap away")
-    s = open_at(*T, "Documents/Letters"); hold(cell(s, pane(s)["items"][0], 1)); until(lambda s: s["chosen"]); words("All"); words("More about these"); words("Compress to one zip"); s = until(lambda s: "made" in s["said"], 20); say(there("Documents/Letters/Letters.zip"), f"One zip of them all: {s['said']}"); act("Undo"); until(lambda s: "bin" in s["said"]); say(not there("Documents/Letters/Letters.zip"), "And away again")
+    s = open_at(*T, "folders"); hold(cell(s, "Music", 1)); until(lambda s: s["chosen"]); words("More about these"); words("Add to Favourites"); until(lambda s: "Favourites" in s["said"]); words("Favourites"); s = until(lambda s: pane(s)["path"] == "kept:" and pane(s)["cells"]); shot("05i-favourites"); say("Music" in pane(s)["items"], "In Favourites, a tap away")
+    s = open_at(*T, "Documents/House"); hold(cell(s, pane(s)["items"][0], 1)); until(lambda s: s["chosen"]); words("All"); words("More about these"); words("Compress to one zip"); s = until(lambda s: "made" in s["said"], 20); say(there("Documents/House/House.zip"), f"One zip of them all: {s['said']}"); act("Undo"); until(lambda s: "bin" in s["said"]); say(not there("Documents/House/House.zip"), "And away again")
 
     # ---- The outer edge goes up a folder --------------------------------------------------------------------------------------
     n = "To the council.pdf"; s = open_at("--es", "left", "folders", "--es", "right", "Documents/Letters", "--ei", "now", "1"); a = cell(s, n, 1); finger("DOWN", *a); time.sleep(.9)
@@ -241,16 +238,16 @@ if not A16 and TWO:
     s = until(lambda s: n in names(s)); a = cell(s, n, 1); drag(a, b); finger("UP", *b); until(lambda s: "moved" in s["said"]); act("Copy instead"); s = until(lambda s: "copied" in s["said"]); say(there(f"Trips/Islands/{n}") and there(f"Download/{n}"), f"Copy instead keeps both: {s['said']}")
 
     # ---- From a folder to a folder on the other side, and into the dock, which is the bin while something is carried -------------------------------------------
-    n = "Boiler manual.pdf"
-    for to in ("Trips", "bin", "glass"):
+    n = "Poster.jpg"
+    for to in ("Music", "bin", "glass"):
         # Waited over, a folder opens; this emulator is slow enough to do that, so each starts again
-        s = go("--ez", "two", "false" if to == "glass" else "true", "--es", "left", "folders", "--es", "right", "Download", "--ei", "now", "1"); s = until(lambda s: n in names(s) and (to != "Trips" or "Trips" in names(s, 0))); a = cell(s, n, 1); b = cell(s, "Trips", 0) if to == "Trips" else mid(pane(s, 0)["dock"]) if to == "bin" else mid(s["says"][starts(s, "Recycle Bin")]); drag(a, b)
-        time.sleep(.35); shot(f"10b-carrying-to-{to.lower()}"); finger("UP", *b); s = until(lambda s: ("moved" if to == "Trips" else "in the bin") in s["said"]); say(not there(f"Download/{n}") and (to != "Trips" or there("Trips/" + n)), f"Let go on {to}: {s['said']}"); act("Undo"); until(lambda s: "back" in s["said"].lower()); say(there(f"Download/{n}"), f"And back from {to}")
+        s = go("--ez", "two", "false" if to == "glass" else "true", "--es", "left", "folders", "--es", "right", "Download", "--ei", "now", "1"); s = until(lambda s: n in names(s) and (to != "Music" or "Music" in names(s, 0))); a = cell(s, n, 1); b = cell(s, "Music", 0) if to == "Music" else mid(pane(s, 0)["dock"]) if to == "bin" else mid(s["says"][starts(s, "Recycle Bin")]); drag(a, b)
+        time.sleep(.35); shot(f"10b-carrying-to-{to.lower()}"); finger("UP", *b); s = until(lambda s: ("moved" if to == "Music" else "in the bin") in s["said"]); say(not there(f"Download/{n}") and (to != "Music" or there("Music/" + n)), f"Let go on {to}: {s['said']}"); act("Undo"); until(lambda s: "back" in s["said"].lower()); say(there(f"Download/{n}"), f"And back from {to}")
 
     # ---- Choosing, the bin, and back ---------------------------------------------------------------------------------------
-    s = open_at(*W2, "--es", "left", "folders", "--es", "right", "Download", "--ei", "now", "1"); hold(cell(s, "Packing list.txt", 1)); s = until(lambda s: s["chosen"]); tap(cell(s, "Route.gpx", 1)); s = until(lambda s: s["chosen"] == 2); shot("11-main-chosen"); say(s["chosen"] == 2, f"Held then tapped: {s['chosen']} chosen")
-    words("Move to the bin"); s = until(lambda s: "bin" in s["said"]); say(not there("Download/Route.gpx") and not there("Download/Packing list.txt"), f"Binned: {s['said']}")
-    act("Undo"); until(lambda s: "back" in s["said"].lower()); say(there("Download/Route.gpx") and there("Download/Packing list.txt"), "Undo brings both out of the bin")
+    s = open_at(*W2, "--es", "left", "folders", "--es", "right", "Download", "--ei", "now", "1"); hold(cell(s, "Packing list.txt", 1)); s = until(lambda s: s["chosen"]); tap(cell(s, "Poster.jpg", 1)); s = until(lambda s: s["chosen"] == 2); shot("11-main-chosen"); say(s["chosen"] == 2, f"Held then tapped: {s['chosen']} chosen")
+    words("Move to the bin"); s = until(lambda s: "bin" in s["said"]); say(not there("Download/Poster.jpg") and not there("Download/Packing list.txt"), f"Binned: {s['said']}")
+    act("Undo"); until(lambda s: "back" in s["said"].lower()); say(there("Download/Poster.jpg") and there("Download/Packing list.txt"), "Undo brings both out of the bin")
     shape(*COVER, 1); s = open_at("--es", "right", "Download", "--ei", "now", "1"); hold(cell(s, names(s)[0], 1)); until(lambda s: s["chosen"]); shot("12-cover-turned-chosen"); words("Rename"); time.sleep(3); shot("12-cover-turned-rename"); shape(*MAIN, 0)
 
     # ---- The phone's own folders stay put -------------------------------------------------------------------------------------

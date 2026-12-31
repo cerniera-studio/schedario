@@ -45,7 +45,7 @@ class Pill(c: Context, words: String, private val icon: Ico? = null, private val
     override fun drawableStateChanged() { super.drawableStateChanged(); invalidate() }
     private val end get() = icon == Ico.GO || icon == Ico.DOWN
     private val side get() = when (how) { How.PLAIN, How.OVER -> 10f; else -> if (icon == null) 22f else 17f } * d
-    override fun onMeasure(w: Int, h: Int) { val need = (context.ink(context.sp(size), 0, 500).measureText(words) + 2 * side + if (icon != null) 28 * d else 0f).toInt() + 1; setMeasuredDimension(resolveSize(need, w), maxOf(context.px(tall), (context.sp(size) * 1.9f).toInt())) }
+    override fun onMeasure(w: Int, h: Int) { val need = (context.ink(context.sp(size), 0, 500).measureText(words) + 2 * side + if (icon != null) 28 * d else 0f).toInt().plus(1).coerceAtLeast(context.px(48)); setMeasuredDimension(resolveSize(need, w), maxOf(context.px(tall), (context.sp(size) * 1.9f).toInt())) }
     override fun onDraw(c: Canvas) {
         val w = width.toFloat(); val h = height.toFloat(); r.set(0f, 0f, w, h); if (isPressed) c.scale(.97f, .97f, w / 2, h / 2)
         val ink = when (how) { How.FOIL -> { p.fresh(); val f = Tint.foil; p.shader = LinearGradient(0f, 0f, 0f, h, f[0], f[1], Shader.TileMode.CLAMP); p.setShadowLayer(9 * d, 0f, 4 * d, 0x55000000); c.drawRoundRect(r, h / 2, h / 2, p); p.fresh(); p.style = Paint.Style.STROKE; p.strokeWidth = d; p.shader = LinearGradient(0f, 0f, 0f, h * .5f, 0x90FFFFFF.toInt(), 0, Shader.TileMode.CLAMP); c.drawRoundRect(d / 2, d / 2, w - d / 2, h - d / 2, h / 2, h / 2, p); Tint.onFoil }
@@ -123,7 +123,7 @@ class Dock(ctx: Context, private val calls: Calls) : ViewGroup(ctx) {
     private val well = object : LinearLayout(ctx) { val z = Paint(); init { gravity = Gravity.CENTER_VERTICAL; setWillNotDraw(false) }; override fun onDraw(c: Canvas) { r.set(0f, 0f, width.toFloat(), height.toFloat()); glass(c, r, height / 2f, z, d, Tint.ground) } }
 
     init {
-        setWillNotDraw(false); clipChildren = false; isClickable = true; isMotionEventSplittingEnabled = false; rest.forEach(::addView); addView(count); well.addView(field, LinearLayout.LayoutParams(0, -1, 1f)); well.addView(Knob(ctx, Ico.CLOSE, "Cancel the new name", false) { calls.did(Do.CANCEL) }, LinearLayout.LayoutParams(ctx.px(48), ctx.px(48))); naming.addView(well, LinearLayout.LayoutParams(0, ctx.px(50), 1f)); addView(naming)
+        setWillNotDraw(false); clipChildren = false; isClickable = true; isMotionEventSplittingEnabled = false; elevation = 14 * d; outlineProvider = object : android.view.ViewOutlineProvider() { override fun getOutline(v: View, o: android.graphics.Outline) = o.setRoundRect(0, 0, v.width, v.height, 33 * d) }; count.clipChildren = false; naming.clipChildren = false; rest.forEach(::addView); addView(count); well.addView(field, LinearLayout.LayoutParams(0, -1, 1f)); well.addView(Knob(ctx, Ico.CLOSE, "Cancel the new name", false) { calls.did(Do.CANCEL) }, LinearLayout.LayoutParams(ctx.px(48), ctx.px(48))); naming.addView(well, LinearLayout.LayoutParams(0, ctx.px(50), 1f)); addView(naming)
     }
 
     fun dress() { listOf(big, field).forEach { it.setTextColor(Tint.ink) }; say.setTextColor(Tint.mute); field.setHintTextColor(Tint.mute); field.highlightColor = withAlpha(Tint.champ, .4f); (rest + acts).forEach { it.invalidate() }; well.invalidate(); invalidate() }
@@ -190,7 +190,7 @@ class Dock(ctx: Context, private val calls: Calls) : ViewGroup(ctx) {
     private fun set(k: Float) { live = k; for (v in row) { val u = (tx - (v.left + v.width / 2f)) / (54 * d); val a = k * exp(-u * u); if (abs(a - v.lean) > .004f) { v.lean = a; v.invalidate() } }; invalidate() }
 
     override fun onDraw(c: Canvas) {
-        val w = width.toFloat(); val h = height.toFloat(); val q = 33 * d; r.set(0f, 0f, w, h); glass(c, r, q, p, d, lift = 16f)
+        val w = width.toFloat(); val h = height.toFloat(); val q = 33 * d; r.set(0f, 0f, w, h); glass(c, r, q, p, d)
         if (live > .01f && !called) { c.save(); val f = Path().apply { addRoundRect(r, q, q, Path.Direction.CW) }; c.clipPath(f); p.fresh(); p.shader = RadialGradient(tx, h, 74 * d, withAlpha(Tint.champ, .38f * live), 0, Shader.TileMode.CLAMP); c.drawRect(r, p); c.restore() }
         if (called) {
             if (offered) { p.fresh(); p.color = withAlpha(Tint.red, .20f); c.drawRoundRect(r, q, q, p) }; p.fresh(); p.style = Paint.Style.STROKE; p.strokeWidth = (if (offered) 2f else 1.2f) * d; p.color = withAlpha(Tint.red, if (offered) 1f else .6f); c.drawRoundRect(d, d, w - d, h - d, q, q, p)

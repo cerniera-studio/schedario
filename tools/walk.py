@@ -43,7 +43,7 @@ def alive():
 def act(w):
     """A word in the message bar, tapped before it goes."""
     s = until(lambda s: w in s.get("acts", {}))
-    if w in s.get("acts", {}): tap(mid(s["acts"][w]))
+    if w in s.get("acts", {}): tap(mid(s["acts"][w])); return s["acts"][w]
     else: say(False, f"no \"{w}\" on offer: {s['said']}")
 def shape(size, dens, turn):
     alive(); sh("wm", "density", str(dens)); sh("wm", "size", size)
@@ -243,6 +243,13 @@ if not A16 and TWO:
         # Waited over, a folder opens; this emulator is slow enough to do that, so each starts again
         s = go("--ez", "two", "false" if to == "glass" else "true", "--es", "left", "folders", "--es", "right", "Download", "--ei", "now", "1"); s = until(lambda s: n in names(s) and (to != "Music" or "Music" in names(s, 0))); a = cell(s, n, 1); b = cell(s, "Music", 0) if to == "Music" else mid(pane(s, 0)["dock"]) if to == "bin" else mid(s["says"][starts(s, "Recycle Bin")]); drag(a, b)
         time.sleep(.35); shot(f"10b-carrying-to-{to.lower()}"); finger("UP", *b); s = until(lambda s: ("moved" if to == "Music" else "in the bin") in s["said"]); say(not there(f"Download/{n}") and (to != "Music" or there("Music/" + n)), f"Let go on {to}: {s['said']}"); act("Undo"); until(lambda s: "back" in s["said"].lower()); say(there(f"Download/{n}"), f"And back from {to}")
+
+    # ---- Undo is pressed once, ten times over, and has to work every time (31 Dec 2026: one press in a walk went nowhere) ------------
+    s = go("--ez", "two", "true", "--es", "left", "folders", "--es", "right", "Download", "--ei", "now", "1"); at = []
+    for i in range(10):
+        s = until(lambda s: n in names(s) and not s["chosen"]); hold(cell(s, n, 1)); until(lambda s: s["chosen"]); words("Move to the bin"); until(lambda s: "in the bin" in s["said"]); b = act("Undo"); until(lambda s: "back" in s["said"].lower())
+        if not there(f"Download/{n}"): at.append(f"press {i + 1} at {b}"); break
+    say(not at, f"Undo pressed once, ten times over, works every time {at or ''}")
 
     # ---- Choosing, the bin, and back ---------------------------------------------------------------------------------------
     s = open_at(*W2, "--es", "left", "folders", "--es", "right", "Download", "--ei", "now", "1"); hold(cell(s, "Packing list.txt", 1)); s = until(lambda s: s["chosen"]); tap(cell(s, "Poster.jpg", 1)); s = until(lambda s: s["chosen"] == 2); shot("11-main-chosen"); say(s["chosen"] == 2, f"Held then tapped: {s['chosen']} chosen")

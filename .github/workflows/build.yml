@@ -85,7 +85,7 @@ jobs:
   emulator-test:
     needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 40
     # Side by side: one phone would take well over an hour
     strategy:
       fail-fast: false

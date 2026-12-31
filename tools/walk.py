@@ -285,6 +285,18 @@ if not A16 and TWO:
         if n in ("cover-turned", "main-turned"): go("--es", "right", "home", "--ei", "now", "1"); words(FREE); time.sleep(1); shot(f"shape-{n}-settings"); back()
     shape(*COVER, 1); go("--ez", "split", "true", "--es", "left", "Download", "--es", "right", "home"); time.sleep(1); shot("shape-cover-turned-both"); go("--ez", "split", "false", "--ez", "two", "false")
 
+    # ---- With Android's animations on, as a hand has them: everything above is walked with them off ----------------------------------
+    for k in ("animator_duration_scale", "window_animation_scale", "transition_animation_scale"): sh("settings", "put", "global", k, "1")
+    def film(what, n, times):
+        """Pictures while something moves: one stroke on the phone itself, so nothing is waited for."""
+        sh(what + " & " + " ".join(f"sleep {t}; screencap -p /data/local/tmp/m{i}.png;" for i, t in enumerate(times)) + " wait")
+        for i in range(len(times)): subprocess.run(["adb", "pull", f"/data/local/tmp/m{i}.png", f"shot-16-{n}-{i}.png"], stdout=subprocess.DEVNULL)
+    shape(*COVER, 0); s = go("--es", "left", "folders", "--es", "right", "home", "--ei", "now", "1"); film("true", "ribbon", (.1, .4)); s = until(lambda s: s.get("read"), 40); time.sleep(2); s = state(); k = [x for x in s["says"] if x.startswith("Downloads, ")][0]; x, y = mid(s["says"][k]); film(f"input tap {x} {y}", "opening", (.05, .1)); s = until(lambda s: pane(s)["path"] == "Download" and pane(s)["cells"]); say(pane(s)["path"] == "Download", "Moving: a folder opens into its page")
+    hold(cell(s, "Poster.jpg", 1)); until(lambda s: s["chosen"]); tap(cell(s, "Packing list.txt", 1)); s = until(lambda s: s["chosen"] == 2); words("Move to the bin"); s = until(lambda s: "bin" in s["said"]); words("Home"); s = until(lambda s: pane(s)["home"]); time.sleep(2); shot("16-home-with-bin"); words("Empty"); s = until(lambda s: s["sheet"]); time.sleep(1); s = state(); x, y = mid(s["says"]["Delete"]); film(f"input tap {x} {y}", "dust", (.3, .2, .2)); s = until(lambda s: "Recycle Bin, Empty" in s["says"], 20); say("Recycle Bin, Empty" in s["says"] and not crashed(), f"Moving: the bin goes to dust: {s['said']}")
+    words("Select files"); s = until(lambda s: s["choosing"] and pane(s)["path"] == "folders"); time.sleep(1); s = state(); film("input tap %d %d" % cell(s, names(s)[0], 1), "lit", (.1,)); s = until(lambda s: s["chosen"] == 1); words("Rename"); time.sleep(2); back(); back(); back(); s = state(); say(up() and not crashed(), "Moving: folders light, the dock changes, and Back undoes it")
+    shape(*MAIN, 0); s = go("--es", "right", "home", "--ei", "now", "1"); until(lambda s: s.get("read"), 40); time.sleep(1); words("Two panels"); s = until(lambda s: s["mode"] == "SIDE"); words("One panel"); s = until(lambda s: s["mode"] == "ONE"); say(s["mode"] == "ONE" and not crashed(), "Moving: one panel, two, and one again")
+    for k in ("animator_duration_scale", "window_animation_scale", "transition_animation_scale"): sh("settings", "put", "global", k, "0")
+
     # ---- Folding with a picture open: it stays open -------------------------------------------------------------------------------------
     shape(*MAIN, 0); s = open_at("--es", "right", "Pictures/Coast", "--ei", "now", "1"); tap(cell(s, pane(s)["items"][2], 1)); v = until(lambda s: s["viewer"])["viewer"]; time.sleep(1); shot("15-main-viewer")
     sh("wm", "size", COVER[0]); time.sleep(4); s = state(); shot("15-folded-with-picture"); say(s["viewer"] == v and v != "", f"Folding keeps {v} open")

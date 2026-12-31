@@ -179,8 +179,8 @@ object Folder {
         // A tilted phone runs a band of light across: added to the material's own brightness, so threads and veins flare and the folds stay dark
         if (shine > 0f) {
             val at = .5f + .72f * lx; val x = w * at; val y = h * (.5f + .3f * ly); val a = shine.coerceAtMost(1f); val b = w * .42f
-            val band = LinearGradient(x - b, y - b * .55f, x + b, y + b * .55f, intArrayOf(0, withAlpha(0xFFFFF1D2.toInt(), .20f * a), withAlpha(-1, .62f * a), withAlpha(0xFFFFF1D2.toInt(), .20f * a), 0), floatArrayOf(0f, .30f, .5f, .70f, 1f), Shader.TileMode.CLAMP)
-            p.blendMode = BlendMode.PLUS; p.shader = ComposeShader(skin, band, BlendMode.MULTIPLY); c.drawPath(f, p); p.blendMode = null
+            val band = LinearGradient(x - b, y - b * .55f, x + b, y + b * .55f, intArrayOf(0, withAlpha(0xFFFFF1D2.toInt(), .34f * a), withAlpha(-1, .95f * a), withAlpha(0xFFFFF1D2.toInt(), .34f * a), 0), floatArrayOf(0f, .30f, .5f, .70f, 1f), Shader.TileMode.CLAMP)
+            p.blendMode = BlendMode.PLUS; p.shader = ComposeShader(skin, band, BlendMode.MODULATE); c.drawPath(f, p); p.blendMode = null
         }
         if (inner) wash(LinearGradient(0f, h * .3f, 0f, h, intArrayOf(0x00050A08, 0xA0050A08.toInt(), 0xD8050A08.toInt()), floatArrayOf(0f, .55f, 1f), Shader.TileMode.CLAMP))
         else if (mark) wash(RadialGradient(w / 2, h * .56f, w * .34f, 0x68050A08, 0x00050A08, Shader.TileMode.CLAMP))
@@ -203,7 +203,7 @@ class Tilt(c: Context, private val turned: () -> Int, private val move: () -> Un
     private var on = false; private var bx = 0f; private var by = 0f; private var set = false; private var last = 0L
     var x = 0f; private set; var y = 0f; private set
     /** How bright the band is: more, the further the phone has gone from how it was held. */
-    val shine get() = if (held) 1f else (.14f + sqrt(x * x + y * y) * 1.0f).coerceAtMost(1f)
+    val shine get() = if (held) 1f else (.26f + sqrt(x * x + y * y) * 1.1f).coerceAtMost(1f)
     /** Fixed for the emulator's pictures. */
     private var held = false
     fun hold(at: Float?) { held = at != null; x = at ?: 0f; y = 0f; move() }

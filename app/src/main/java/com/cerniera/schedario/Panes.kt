@@ -207,6 +207,8 @@ class Panes(private val act: Activity, host: Pane.Host, private val calls: Calls
         sky.b?.let { b -> val a = if (still) 1f else ((SystemClock.uptimeMillis() - sky.since) / 260f).coerceIn(0f, 1f); p.reset(); p.isFilterBitmap = true; p.alpha = (a * 255).toInt(); c.drawBitmap(b, null, RectF(0f, 0f, w, h), p); if (a < 1f) postInvalidateOnAnimation() }
         c.save(); c.scale(d, d); Sky.edges(c, wd, hd, r, if (rw > 0 || homes.isNotEmpty()) 1f else .3f); c.restore(); super.dispatchDraw(c); p.reset(); p.isAntiAlias = true; p.color = Tint.champ
         when (mode) { Mode.ONE -> if (x > 0f && x < across) c.drawRect(rw + x - .6f * d, 0f, rw + x + .6f * d, h, p); Mode.SIDE -> { val m = right.left.toFloat(); c.drawRect(m - .5f * d, 0f, m + .5f * d, h, p) }; Mode.STACK -> { val m = right.top.toFloat(); c.drawRect(0f, m - .5f * d, w, m + .5f * d, p) } }
+        // By day the rail is pale and a page's head is dark: the phone's own marks, set light for the head, need shade over the rail
+        if (!Kit.dark && rw > 0 && !here.atHome) { val t = bars.top * 1.5f; p.reset(); p.shader = android.graphics.LinearGradient(0f, 0f, 0f, t, 0xA8141A17.toInt(), 0x00141A17, android.graphics.Shader.TileMode.CLAMP); c.drawRect(0f, 0f, w, t, p) }
         carried?.draw(c); dust?.let { if (it.draw(c)) postInvalidateOnAnimation() else { dust = null; it.then() } }
     }
     var dust: Dust? = null; set(v) { field = v; invalidate() }

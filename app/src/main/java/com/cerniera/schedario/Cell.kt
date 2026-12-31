@@ -79,8 +79,8 @@ class Cell(ctx: Context) : View(ctx) {
     private fun name(i: Item) = fresh ?: i.name
     private fun folder(c: Canvas, i: Item) {
         val w = width.toFloat(); val inner = w >= WIDE * d; val h = deep(w / d) * d; val s = Skin.of(i.path, Reader.HOME.path); c.save(); if (open > 0) c.scale(1 + .05f * open, 1 + .05f * open, w / 2, h / 2); c.save(); c.scale(d, d)
-        Folder.draw(c, w / d, h / d, s, i.path, maxOf(lit, open * .85f), inner, !choosing && i.newest > System.currentTimeMillis() - 86_400_000L, words = h / d - 13 - (context.sp(17f) * 1.2f + context.sp(14f) * (if (i.count == 0 && i.size == 0L) 1.25f else 2.5f)) / d); c.restore()
-        val new = fresh != null && fresh != i.name; val a = if (i.count == 0 && i.size == 0L && !own) "" else weight(i); val b = if (a.isEmpty() && i.count == 0 && !own) "Empty" else under(i)
+        Folder.draw(c, w / d, h / d, s, i.path, maxOf(lit, open * .85f), inner, !choosing && i.newest > System.currentTimeMillis() - 86_400_000L, words = h / d - 13 - (context.sp(17f) * 1.2f + context.sp(14f) * (if (i.size == 0L && !own) 1.25f else 2.5f)) / d); c.restore()
+        val new = fresh != null && fresh != i.name; val a = if (i.size == 0L && !own) "" else weight(i); val b = if (a.isEmpty() && i.count == 0 && !own) "Empty" else under(i)
         if (inner) {
             val x = 15 * d; val room = w - x - 12 * d; val n = context.ink(context.sp(17f), if (new) Tint.PALE else -1, 500); val t = context.whole(a, 14f, room, -1); val u = context.whole(b, 14f, room, -1, least = 11f); for (z in listOf(n, t, u)) z.setShadowLayer(4 * d, 0f, d, 0xC0000000.toInt())
             var y = h - 13 * d - u.descent(); c.drawText(TextUtils.ellipsize(b, u, room, TextUtils.TruncateAt.END).toString(), x, y, u); if (a.isNotEmpty()) { y += u.ascent() - t.descent(); c.drawText(a, x, y, t) }; y += (if (a.isEmpty()) u else t).ascent() - n.descent(); c.drawText(TextUtils.ellipsize(name(i), n, room, if (new) TextUtils.TruncateAt.MIDDLE else TextUtils.TruncateAt.END).toString(), x, y, n)

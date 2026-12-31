@@ -312,7 +312,7 @@ val rest = g.drop(k); if (rest.isNotEmpty()) Guide.lines(rest.sumOf { it.items.s
         val w = MeasureSpec.getSize(ws); val h = MeasureSpec.getSize(hs); setMeasuredDimension(w, h); if (w == 0 || h == 0) return
         fun View.at(a: Int, b: Int) = measure(MeasureSpec.makeMeasureSpec(maxOf(0, a), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(maxOf(0, b), MeasureSpec.EXACTLY))
         val inH = h - edge.top - edge.bottom; val inW = w - edge.left - edge.right; aside = inH < 520 * d && inW >= 520 * d
-        dock.at(if (aside) maxOf(dp(304), minOf(dp(430), (inW * .44f).toInt() - dp(if (outer) 34 else 12))) else minOf(inW - dp(24), dp(430)), 0); val low = if (ime > edge.bottom) ime + dp(8) else edge.bottom + dp(if (edge.bottom > 0) 6 else 12); dockTop = h - low - dock.room
+        dock.at(if (aside && inW < 700 * d) dp(296) else if (aside) maxOf(dp(304), minOf(dp(430), (inW * .44f).toInt() - dp(if (outer) 34 else 12))) else minOf(inW - dp(24), dp(430)), 0); val low = if (ime > edge.bottom) ime + dp(8) else edge.bottom + dp(if (edge.bottom > 0) 6 else 12); dockTop = h - low - dock.room
         // Android keeps a page's last measure while its width is the same, so it's told when anything else has changed
         val foot = edge.bottom + dp(12) + dock.slim + dp(8); val clear0 = Rect(edge.left, 0, edge.right, edge.bottom); if (start.safe != clear0 || start.rail != outer || start.room != h - edge.top || start.foot != foot) { start.safe = clear0; start.rail = outer; start.room = h - edge.top; start.foot = foot; start.forceLayout(); roll.forceLayout() }
         // It rolls away under the phone's own bar, never through it

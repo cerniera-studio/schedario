@@ -2,41 +2,39 @@
 
 Things the emulator can't show, checked by hand on the Galaxy Z Fold 8 Ultra. Officina reads this list; tick an item there, or here.
 
-## The drawer
+## Home
 
-- [x] Home: the greeting, the space left and the latest pictures are right, and the drawer stands to scale
-- [x] The drawer pulls up and shuts at the finger's pace, without a stutter
-- [x] A finger run down the folders, or along the handle when there are many, parts each to show what's inside
-- [x] The packs' lights and thickness can be read by day and by night, on both screens
+- [ ] Tilting the phone moves the light across the six folders smoothly, and it comes back to rest when the phone is still
+- [ ] The light runs along the storage ribbon once when Home opens, without a stutter
+- [ ] Home fits the cover without rolling; the leaf, folders, ribbon and bin are sharp on both screens
+- [ ] A folder tapped grows into its page, and Back returns to where it was opened from
 
-## Panels
+## Dock and rail
 
-- [x] Cover: the swipe between panels follows the finger exactly and lands without a jolt; a touch mid-way catches it
-- [ ] Main screen: the packs meet the crease, with nothing written across it, both ways round
-- [x] Folding and unfolding keeps both folders and an open picture
-- [x] Pinching steps the columns one at a time in a folder
+- [ ] The dock leans to the thumb, and sliding along it and letting go does what's under the finger
+- [ ] Main screen: the third mark opens both panels, meeting at the crease, both ways round; pressed again, one panel and the rail
+- [ ] Folding and unfolding keeps the folder in hand and an open picture
 
-## Files
+## Choosing and renaming
 
-- [x] Held, the menu comes up under the finger and stays when it lifts
-- [x] A long folder (Camera) scrolls smoothly under its headings, and the handle runs through it by date
-- [x] Carried to the outer edge a file goes up one folder; to the inner edge, to the other panel; the bin comes up to take it
-- [x] A large video copies with the amount, the time left and Stop; emptying a full bin shows the same
-- [x] Search finds something known by a part of its name, a kind and a size
+- [ ] Select, then sliding across a page of photographs, takes them all without missing any; it rolls on at the foot
+- [ ] Folders open out to a lit square when chosen
+- [ ] Renaming several shows each new name as it's typed; Preview, Rename, then Undo gives every name back
+- [ ] Move, walk to another folder, Put here
+- [ ] Held and moved, a file is carried; the dock, and the glass on the rail, take it as the bin
 
-## Clear out
+## The bin
 
-- [x] With usage access on, App cache and Unused apps have figures close to Samsung's
-- [x] Clearing the shared part says how much came back
-- [x] An app nobody opens is there; one opened this week isn't
+- [ ] Emptying it from Home, the files turn to dust and drift into the leaf, and the free figure climbs
 
 ## Viewer
 
-- [x] Sort a folder by date, then size, then name: swiping follows each
-- [x] The strip of pictures runs under a finger; Wallpaper, Print and Copy the picture reach Samsung's own screens
-- [x] Pinch and double tap look closer; dragging down closes back to the picture last seen
-- [x] A long video and a song play, and pause for a call
+- [ ] Sliding on the left changes the brightness and on the right the volume, and both columns say the level
+- [ ] Closing puts the phone's own brightness back
+- [ ] Tapping twice at a side skips ten seconds; holding plays at double speed; Lock stops everything but Unlock
+- [ ] A film can be pinched closer
+- [ ] Sort a folder by date, then size, then name: swiping follows each
 
-## Finishes
+## Day
 
-- [x] Avorio by day and Visconti by night; Smoked and Vetro on both screens
+- [ ] Day is as easy to read as Night, outdoors, on both screens

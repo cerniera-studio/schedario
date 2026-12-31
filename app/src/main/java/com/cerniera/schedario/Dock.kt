@@ -113,7 +113,9 @@ class Dock(ctx: Context, private val calls: Calls) : ViewGroup(ctx) {
     private var acts: List<Key> = emptyList()
     /** The upper line, while something is chosen or in hand. */
     private val count = LinearLayout(ctx).apply { gravity = Gravity.CENTER_VERTICAL; visibility = GONE }
-    private val big = ctx.text("", 17f, Kit.INK, 500).apply { isSingleLine = true }; private val say = ctx.text("", 15f, Kit.MUTED).apply { isSingleLine = true; ellipsize = TextUtils.TruncateAt.END; setPadding(ctx.px(8), 0, 0, 0) }
+    private val big = ctx.text("", 17f, Kit.INK, 500).apply { isSingleLine = true }; 
+    /** What they weigh: there where there's room to say it whole. */
+    private val say = object : View(ctx) { var text = ""; override fun onDraw(c: Canvas) { val t = context.ink(context.sp(15f), Tint.mute); if (t.measureText(text) <= width - 8 * d) c.drawText(text, 8 * d, height / 2f - (t.ascent() + t.descent()) / 2, t) } }
     private val disc = object : View(ctx) { val z = Paint(); init { importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO }; override fun onDraw(c: Canvas) { val m = width / 2f; z.fresh(); z.shader = LinearGradient(0f, 0f, 0f, 2 * m, 0xFF2F7A55.toInt(), 0xFF123B29.toInt(), Shader.TileMode.CLAMP); c.drawCircle(m, m, m, z); z.fresh(); z.style = Paint.Style.STROKE; z.strokeWidth = 1.3f * d; z.color = 0xFF9FD6B0.toInt(); c.drawCircle(m, m, m - d, z); Ico.draw(c, Ico.TICK, m, m, 20 * d, -1, z) } }
     /** The name being given. */
     val field = EditText(ctx).apply { background = null; isSingleLine = true; textSize = 17f; typeface = Kit.sans(ctx, 400); inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS; imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE or android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI; setPadding(ctx.px(18), 0, 0, 0); contentDescription = "New name"
@@ -126,13 +128,13 @@ class Dock(ctx: Context, private val calls: Calls) : ViewGroup(ctx) {
         setWillNotDraw(false); clipChildren = false; isClickable = true; isMotionEventSplittingEnabled = false; elevation = 14 * d; outlineProvider = object : android.view.ViewOutlineProvider() { override fun getOutline(v: View, o: android.graphics.Outline) = o.setRoundRect(0, 0, v.width, v.height, 33 * d) }; count.clipChildren = false; naming.clipChildren = false; rest.forEach(::addView); addView(count); well.addView(field, LinearLayout.LayoutParams(0, -1, 1f)); well.addView(Knob(ctx, Ico.CLOSE, "Cancel the new name", false) { calls.did(Do.CANCEL) }, LinearLayout.LayoutParams(ctx.px(48), ctx.px(48))); naming.addView(well, LinearLayout.LayoutParams(0, ctx.px(50), 1f)); addView(naming)
     }
 
-    fun dress() { listOf(big, field).forEach { it.setTextColor(Tint.ink) }; say.setTextColor(Tint.mute); field.setHintTextColor(Tint.mute); field.highlightColor = withAlpha(Tint.champ, .4f); (rest + acts).forEach { it.invalidate() }; well.invalidate(); invalidate() }
+    fun dress() { listOf(big, field).forEach { it.setTextColor(Tint.ink) }; say.invalidate(); field.setHintTextColor(Tint.mute); field.highlightColor = withAlpha(Tint.champ, .4f); (rest + acts).forEach { it.invalidate() }; well.invalidate(); invalidate() }
     /** What's lit at rest, and what the third key is for: the other panel on the cover, both panels on the main screen. */
     fun tell(here: Do?, wide: Boolean, split: Boolean, side: Int, free: Boolean) { rest.forEach { k -> k.lit = k.a == here || k.a == Do.OTHER && wide && split; if (k.a == Do.OTHER) { k.half = if (wide) (if (split) 2 else 0) else side; if (k.half == 2) k.half = -1; k.word = if (wide) (if (split) "One panel" else "Two panels") else "Panel ${2 - side}"; k.contentDescription = if (wide) (if (split) "One panel" else "Two panels") else "The other panel" }; if (k.a == Do.CHOOSE) k.isEnabled = free; k.invalidate() } }
 
     private fun line(first: View?, words: String, more: String, vararg ends: Pair<Do, Boolean>) {
         count.removeAllViews(); count.setPadding(context.px(16), context.px(6), context.px(8), 0); if (first != null) count.addView(first, LinearLayout.LayoutParams(context.px(34), context.px(34)).apply { marginEnd = context.px(12) })
-        big.text = words; say.text = more; big.contentDescription = if (more.isEmpty()) words else "$words, $more"; say.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO; count.addView(big); count.addView(say, LinearLayout.LayoutParams(0, -2, 1f))
+        big.text = words; say.text = more; say.invalidate(); big.contentDescription = if (more.isEmpty()) words else "$words, $more"; say.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO; count.addView(big); count.addView(say, LinearLayout.LayoutParams(0, context.px(48), 1f))
         ends.forEach { (a, foil) -> count.addView(Pill(context, a.word, null, if (foil) Pill.How.FOIL else Pill.How.PLAIN, 48) { calls.did(a) }.apply { contentDescription = a.word }) }
     }
     /** Something is chosen, or about to be. */

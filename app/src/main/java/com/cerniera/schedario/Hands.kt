@@ -22,7 +22,7 @@ import java.security.MessageDigest
  */
 class Hands(private val bin: File, private val now: () -> Long = System::currentTimeMillis) {
 
-    enum class Did { MOVED, COPIED, BINNED, RENAMED, MADE, HIDDEN, SHOWN, RESTORED }
+    enum class Did { MOVED, COPIED, BINNED, RENAMED, MADE, HIDDEN, SHOWN, RESTORED, ZIPPED }
 
     /** What a job did: where each thing was, and where it is now. */
     data class Done(val did: Did, val steps: List<Pair<File, File>>, val problem: String? = null)
@@ -133,10 +133,26 @@ class Hands(private val bin: File, private val now: () -> Long = System::current
         val same = to.exists() && runCatching { to.canonicalFile == f.canonicalFile }.getOrDefault(false)
         if (to.exists() && !same && !clean.equals(f.name, ignoreCase = true)) return Done(Did.RENAMED, emptyList(), "There's already a $clean here")
         if (to.exists() || clean.equals(f.name, ignoreCase = true)) {
-            val by = free(f.parentFile!!, PART + clean)
+            val by = free(f.parentFile!!, aside(f.name, 0))
             if (!f.renameTo(by) || !by.renameTo(free(f.parentFile!!, clean))) return Done(Did.RENAMED, emptyList(), "${f.name} couldn't be renamed")
         } else if (!f.renameTo(to)) return Done(Did.RENAMED, emptyList(), "${f.name} couldn't be renamed")
         return Done(Did.RENAMED, listOf(f to to))
+    }
+
+    /**
+     * Many at once. All of them step aside first, then each takes its new name, so two can swap and a run of numbers
+     * can move along by one. If any can't, every one is put back as it was: it is all of them or none.
+     */
+    fun renameAll(what: List<Pair<File, String>>): Done {
+        val l = what.map { (f, n) -> f to File(f.parentFile, n.trim()) }.filter { (a, b) -> a.name != b.name }; fun no(m: String) = Done(Did.RENAMED, emptyList(), m)
+        if (l.isEmpty()) return Done(Did.RENAMED, emptyList()); l.forEach { (_, b) -> wrong(b.name)?.let { return no(it) } }
+        val mine = l.map { it.first.path.lowercase() }.toSet(); if (l.map { it.second.path.lowercase() }.distinct().size < l.size) return no("Two of them would have the same name")
+        l.firstOrNull { (_, b) -> b.exists() && b.path.lowercase() !in mine }?.let { return no("There's already a ${it.second.name} here") }; l.firstOrNull { !it.first.exists() }?.let { return no("${it.first.name} is no longer there") }
+        val away = ArrayList<Triple<File, File, File>>(); var done = 0
+        fun back(): Boolean { for (k in 0 until done) away[k].let { (_, by, to) -> to.renameTo(by) }; return away.asReversed().all { (from, by, _) -> by.renameTo(from) } }
+        for ((n, x) in l.withIndex()) { val by = free(x.first.parentFile!!, aside(x.first.name, n)); if (!x.first.renameTo(by)) { back(); return no("${x.first.name} couldn't be renamed, so none were") }; away += Triple(x.first, by, x.second) }
+        for ((from, by, to) in away) { if (to.exists() || !by.renameTo(to)) { back(); return no("${from.name} couldn't be renamed, so none were") }; done++ }
+        return Done(Did.RENAMED, l)
     }
 
     /**
@@ -253,11 +269,24 @@ class Hands(private val bin: File, private val now: () -> Long = System::current
         }
     }
 
+    /** One archive of all of [what], beside them. It has another name until it is whole, and what went in is never touched. */
+    fun zip(what: List<File>, name: String, w: Watch = Quiet): Done {
+        val dir = what.first().parentFile!!; val part = free(dir, "$PART$name.zip"); val b = ByteArray(1 shl 16)
+        try {
+            java.util.zip.ZipOutputStream(java.io.BufferedOutputStream(java.io.FileOutputStream(part))).use { z ->
+                what.forEachIndexed { n, top -> w.at(n, what.size, top.name)
+                    top.walkTopDown().forEach { f -> if (w.stop) throw Stopped(); val at = f.relativeTo(top.parentFile!!).path; z.putNextEntry(java.util.zip.ZipEntry(if (f.isDirectory) "$at/" else at).apply { time = f.lastModified() }); if (f.isFile) FileInputStream(f).use { i -> while (true) { if (w.stop) throw Stopped(); val k = i.read(b); if (k < 0) break; z.write(b, 0, k); w.moved(k.toLong()) } }; z.closeEntry() } }
+            }
+            val to = free(dir, "$name.zip"); if (!part.renameTo(to)) throw IOException("The archive couldn't be made"); return Done(Did.ZIPPED, listOf(what.first() to to))
+        } catch (e: IOException) { part.delete(); return Done(Did.ZIPPED, emptyList(), e.message ?: "The archive couldn't be made") }
+    }
+
     // ---- Undo ---------------------------------------------------------------------------------------
 
     /** Puts a job back. Returns what couldn't be, in words, or null when all of it was. */
     fun undo(d: Done): String? {
         var left: String? = null
+        if (d.did == Did.RENAMED && d.steps.size > 1) return renameAll(d.steps.map { (from, to) -> to to from.name }).problem
         for ((from, to) in d.steps.asReversed()) try {
             when (d.did) {
                 Did.MOVED, Did.RENAMED, Did.HIDDEN, Did.SHOWN -> {
@@ -265,11 +294,11 @@ class Hands(private val bin: File, private val now: () -> Long = System::current
                     val home = from.parentFile!!
                     if (!home.isDirectory && !home.mkdirs()) throw Refused("${home.name} is no longer there")
                     // By way of another name, because changing only capitals back finds the very same file
-                    val by = moveOne(to, free(home, PART + from.name), Quiet)
+                    val by = moveOne(to, free(home, aside(from.name, 0)), Quiet)
                     if (!by.renameTo(free(home, from.name))) throw IOException("${from.name} couldn't be put back")
                 }
                 // The copy goes to the bin rather than away: it may have been worked on since
-                Did.COPIED, Did.RESTORED -> if (to.exists()) bin(listOf(to)).problem?.let { throw IOException(it) }
+                Did.COPIED, Did.RESTORED, Did.ZIPPED -> if (to.exists()) bin(listOf(to)).problem?.let { throw IOException(it) }
                 Did.BINNED -> restore(binned().firstOrNull { it.file == to } ?: throw Refused("${from.name} is no longer in the bin"))
                 Did.MADE -> if (if (to.isFile) to.length() == 0L else to.listFiles().isNullOrEmpty()) to.delete() else throw Refused("${to.name} has something in it now")
             }
@@ -278,10 +307,15 @@ class Hands(private val bin: File, private val now: () -> Long = System::current
     }
 
     /** Clears half-made copies a stopped or killed job left in [folder]. Originals are never touched: they still stand. */
-    fun tidy(folder: File) = folder.listFiles().orEmpty().filter { it.name.startsWith(PART) }.forEach { it.deleteRecursively() }
+    fun tidy(folder: File) = folder.listFiles().orEmpty().forEach { f ->
+        if (f.name.startsWith(PART)) f.deleteRecursively()
+        // A file that had only stepped aside to take a new name is the original itself: it gets its own name back
+        else if (f.name.startsWith(ASIDE)) f.renameTo(free(folder, f.name.removePrefix(ASIDE).substringAfter('-')))
+    }
+    private fun aside(name: String, n: Int) = "$ASIDE$n-" + if (name.toByteArray().size > 220) name.takeLast(60) else name
 
     companion object {
-        const val PART = ".schedario-part-"
+        const val PART = ".schedario-part-"; const val ASIDE = ".schedario-name-"
         private const val NOTE = ".note"
 
         /** [name] in [dir], or the first of "name (2)", "name (3)"… that isn't taken. */

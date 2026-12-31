@@ -83,13 +83,7 @@ class IndexTest {
 
     // ---- The lines --------------------------------------------------------------------------------------------
 
-    @Test fun aPackIsAsThickAsWhatItHolds() {
-        val w = listOf(33_000_000_000L, 6_600_000_000, 3_300_000_000, 40_000, 0); val (l, high) = Hang.spread(w, 800f, 48f, 7f, 96f, 2f)
-        assertEquals("five times the files, five times the thickness", 5f, l[0].t / l[1].t, .01f); assertEquals(2f, l[1].t / l[2].t, .01f); assertEquals("never too thin to see", 2f, l[3].t, 0f); assertTrue("all seen at once: $high", high <= 802f)
-        l.zipWithNext { a, b -> assertEquals("one below the other, room for its name", a.y + a.t + 7f + 48f, b.y, .01f) }
-        assertTrue("too many: it rolls", Hang.spread(List(40) { 1000L }, 800f, 48f, 7f, 96f, 2f).second > 800f); assertEquals(0f, Hang.weight(0, 5), 0f); assertTrue(Hang.weight(9_000_000_000, 9_000_000_000) == 1f)
-    }
-    @Test fun aboutIsAbout() { assertEquals("2,800", Hang.about(2787)); assertEquals("14", Hang.about(14)); assertEquals("130", Hang.about(128)); assertEquals("100", Hang.about(99 + 1)) }
+    @Test fun heavierSinksFurther() { assertEquals(0f, Hang.weight(0, 5), 0f); assertTrue(Hang.weight(9_000_000_000, 9_000_000_000) == 1f) }
 
     @Test fun theSameFilesCutByTypeAndByWhatCouldGo() {
         val now = 400L * 86_400_000; fun ago(d: Int) = now - d * 86_400_000L

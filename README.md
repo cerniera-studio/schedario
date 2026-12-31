@@ -3,17 +3,21 @@
 The Cerniera family's file explorer, made for the Galaxy Z Fold in place of Solid Explorer. Built on the
 [Kit](https://github.com/cerniera-studio/kit) and the Bellezza Necessaria mandate.
 
-- **A card index, which is what the name means.** Every folder is a pack of cards seen from its edge: level, and as thick as what it holds, all on one scale. Four small lights say how lately it changed.
-- **Home** is the drawer shut, with a greeting, the space left and what it means in photos, films, songs and documents. Pull it up and the folders spread; run a finger down them and each parts to show what's inside.
-- **Folders, Types and Clear out** are the same cards cut three ways. Clear out gathers large, old and doubled files, app cache and apps no longer opened, and chooses nothing by itself.
-- **Two panels, split by the crease.** On the cover, one at a time: swipe right for the other. Each keeps its own order, headings and columns for each folder.
-- **Guide cards** between the files follow the order: letters, dates, sizes or types. A handle at the side runs through a long folder.
-- **Hold for the menu**; it stays when the finger lifts. Or carry on moving: to a folder, the bin's own tray, the outer edge for one folder up, the inner edge for the other panel.
-- **Search in plain words**: "videos over 1 gb", "pdf this week", "pictures today".
-- **Copies**, found by what's in the files, whatever they're called. The oldest is kept, and each is compared again before the other goes to the bin.
-- **Anything slow** says how far it has got and how long is left, and can be stopped.
+- **Every folder is made of what it holds.** Leaves for photographs, turned metal for films, lit silk for music, paper for documents; each cut its own way, always the same for the same folder. Nothing is a fixed picture: material, size, count and the light that marks something new all come from the files.
+- **The light leans with the phone** across Home's folders. It listens only while Home is on screen, and not at all when Android's animations are off.
+- **Home**: what's new, free space as a leaf that fills as there's more of it, six folders, storage as one ribbon of light, and the bin as a glass with what you threw away standing in it.
+- **The dock** floats at the foot: slim until the hand reaches for it, slid along with a thumb, and grown to hold what can be done once files are chosen. On the main screen a rail stands beside the page.
+- **Choosing many**: Select, or hold a file, then slide across the rest. Rename, move, copy, share or bin them together.
+- **Bulk rename**: a name with numbers, dates or the old name; replace, add, or change capitals. Each file shows its new name as you type; clashes are seen before anything is changed; all are renamed or none; Undo puts every one back.
+- **Move and copy** by walking there and pressing Put here, or by carrying: to a folder, the other panel, the dock (which becomes the bin) or up a folder at the outer edge.
+- **Two panels**, split by the crease: one at a time on the cover, with a swipe between; one or both on the main screen. Each keeps its own order, headings and columns for each folder.
+- **Make room** gathers large, old and doubled files, app cache and apps no longer opened, and chooses nothing by itself.
+- **The viewer** follows the folder's own order. Brightness on the left, volume on the right; pinch to look closer at pictures and films; tap twice at a side for ten seconds; hold for double speed; lock.
+- **Search in plain words**: "films over 1 GB", "pdf this week", "photos today".
 - **Kept safe.** Nothing is ever written over; copies are checked against the original; the bin keeps things until it is emptied; everything else can be undone.
 - **On the phone only.** No internet permission.
-- Finishes: Avorio, Smoked, Vetro, Visconti.
+- Night, Day, or as the phone.
+
+The folders' materials are made from noise and geometry by `tools/skins.py`; no photograph is used.
 
 Tests and pictures use made-up files only (`tools/samples.py`). Builds on `main` publish a release with `Schedario.apk`; other branches publish a pre-release.

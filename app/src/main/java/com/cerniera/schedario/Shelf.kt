@@ -8,45 +8,39 @@ import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
-import com.cerniera.kit.Kit
 import com.cerniera.kit.text.ink
 import com.cerniera.kit.withAlpha
 
-/** A guide card between the files: what they're sorted by. Tapped, it chooses everything under it. */
+/** What the files under it are sorted by. Tapped, it chooses all of them. */
 class Heading(ctx: Context) : View(ctx) {
-    private val d = resources.displayMetrics.density; private val p = Paint(); var word = ""; private set; private var said = ""; var group = -1; private set; private var inset = 0f
+    private val d = resources.displayMetrics.density; var word = ""; private set
+    private var said = ""; var group = -1; private set
     init { isClickable = true; isFocusable = true }
     override fun getAccessibilityClassName(): CharSequence = "android.widget.Button"
-    fun show(g: Int, name: String, sub: String, clear: Float) { group = g; word = name; said = sub; inset = clear; contentDescription = "$name, $sub. Choose all of them"; invalidate() }
+    fun show(g: Int, name: String, sub: String) { group = g; word = name; said = sub; contentDescription = "$name, $sub. Choose all of them"; invalidate() }
     override fun drawableStateChanged() { super.drawableStateChanged(); invalidate() }
     override fun onDraw(c: Canvas) {
-        val w = width.toFloat(); val h = height.toFloat(); c.drawColor(Kit.GROUND); if (isPressed || isFocused) { p.color = Kit.HAIRLINE; c.drawRect(0f, 0f, w, h, p) }
-        val a = context.ink(context.sp(15.5f), Kit.CHAMPAGNE, 500); val b = context.ink(context.sp(13.5f), Kit.MUTED); val y = h - 10 * d - a.descent(); val sw = b.measureText(said); val room = w - inset
+        val w = width.toFloat(); val h = height.toFloat(); val on = isPressed || isFocused; val a = context.ink(context.sp(15.5f), if (on) Tint.ink else Tint.champ, 500); val b = context.ink(context.sp(14f), Tint.mute); val y = h - 9 * d - a.descent(); val sw = b.measureText(said)
         // Beside others on one line there's only room for its name
-        val both = a.measureText(word) + sw + 14 * d < room; c.drawText(TextUtils.ellipsize(word, a, w, TextUtils.TruncateAt.END).toString(), 0f, y, a); if (both) c.drawText(said, room - sw, y, b)
-        p.color = Kit.HAIRLINE; c.drawRect(0f, h - d, w, h, p); p.color = Kit.CHAMPAGNE; c.drawRect(0f, h - 2 * d, 26 * d, h, p)
+        c.drawText(TextUtils.ellipsize(word, a, w, TextUtils.TruncateAt.END).toString(), 0f, y, a); if (a.measureText(word) + sw + 14 * d < w) c.drawText(said, w - sw, y, b)
     }
 }
 
-/** One line of a folder's page: headings side by side, or as many files as there are columns. */
+/** One line of a page: headings side by side, or as many things as there are columns. */
 class Strip(ctx: Context) : ViewGroup(ctx) {
-    var line: Guide.Line? = null; private set
-    private var cols = 1; private var gap = 0; private var high = 0; private var below = 0
+    /** What a line holds and how it is set: [cols] across, [gap] between, [high] each, [below] left clear under them. */
+    class Set(val l: Guide.Line, val cols: Int, val way: Cell.Way, val gap: Int, val high: Int, val below: Int) { val tall get() = high + below }
+    var line: Set? = null; private set
     val cells get() = (0 until childCount).mapNotNull { getChildAt(it) as? Cell }.filter { it.visibility == VISIBLE }
-    val heads get() = (0 until childCount).mapNotNull { getChildAt(it) as? Heading }.filter { it.visibility == VISIBLE }
-
-    fun set(l: Guide.Line, columns: Int, between: Int, tall: Int, under: Int, make: () -> View, fill: (View, Guide.Slot) -> Unit) {
-        line = l; cols = columns; gap = between; high = tall; below = under
-        while (childCount < l.slots.size) addView(make()); for (i in 0 until childCount) { val v = getChildAt(i); val s = l.slots.getOrNull(i); v.visibility = if (s == null) GONE else VISIBLE; if (s != null) fill(v, s) }
-        requestLayout()
-    }
-    private fun wide(w: Int) = (w - gap * (cols - 1)).toFloat() / cols
-    override fun onMeasure(ws: Int, hs: Int) { val w = MeasureSpec.getSize(ws); val one = wide(w); line?.slots?.forEachIndexed { i, s -> getChildAt(i)?.measure(MeasureSpec.makeMeasureSpec((one * s.wide + gap * (s.wide - 1)).toInt(), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(high, MeasureSpec.EXACTLY)) }; setMeasuredDimension(w, high + below) }
-    override fun onLayout(c: Boolean, l: Int, t: Int, r: Int, b: Int) { val one = wide(r - l); line?.slots?.forEachIndexed { i, s -> getChildAt(i)?.let { v -> val x = Math.round(s.col * (one + gap)); v.layout(x, 0, x + v.measuredWidth, high) } } }
+    init { clipChildren = false }
+    fun set(s: Set, make: () -> View, fill: (View, Guide.Slot) -> Unit) { line = s; while (childCount < s.l.slots.size) addView(make()); for (i in 0 until childCount) { val v = getChildAt(i); val q = s.l.slots.getOrNull(i); v.visibility = if (q == null) GONE else VISIBLE; if (q != null) fill(v, q) }; requestLayout() }
+    private fun wide(w: Int, s: Set) = (w - s.gap * (s.cols - 1)).toFloat() / s.cols
+    override fun onMeasure(ws: Int, hs: Int) { val w = MeasureSpec.getSize(ws); val s = line ?: return setMeasuredDimension(w, 0); val one = wide(w, s); s.l.slots.forEachIndexed { i, q -> getChildAt(i)?.measure(MeasureSpec.makeMeasureSpec((one * q.wide + s.gap * (q.wide - 1)).toInt(), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(s.high, MeasureSpec.EXACTLY)) }; setMeasuredDimension(w, s.tall) }
+    override fun onLayout(c: Boolean, l: Int, t: Int, r: Int, b: Int) { val s = line ?: return; val one = wide(r - l, s); s.l.slots.forEachIndexed { i, q -> getChildAt(i)?.let { v -> val x = Math.round(q.col * (one + s.gap)); v.layout(x, 0, x + v.measuredWidth, s.high) } } }
 }
 
 /**
- * The scroll handle (Mechack, 28 Dec 2026): the cards' own edges, at the side of a long folder. Held, it says
+ * The scroll handle (Mechack, 28 Dec 2026): a bead of light at the side of a long page. Held, it says
  * where in the folder it has got to: the date, the letter or the size.
  */
 class Rail(ctx: Context, private val calls: Calls) : View(ctx) {
@@ -68,7 +62,7 @@ class Rail(ctx: Context, private val calls: Calls) : View(ctx) {
         return true
     }
     override fun onDraw(c: Canvas) {
-        val h = height / 2f; val x = width - 6 * d; p.color = withAlpha(Kit.CHAMPAGNE, if (held) 1f else .8f); for (i in -2..2) c.drawRect(x - (if (held) 18 else 12) * d, h + i * 7 * d, x, h + i * 7 * d + 1.5f * d, p)
-        if (held && word.isNotEmpty()) { val t = context.ink(context.sp(17f), Kit.GROUND, 500); val w = TextUtils.ellipsize(word, t, width - 74 * d, TextUtils.TruncateAt.END).toString(); val tw = t.measureText(w); val r = x - 30 * d; p.color = Kit.CHAMPAGNE; c.drawRect(r - tw - 24 * d, h - 21 * d, r, h + 21 * d, p); c.drawText(w, r - tw - 12 * d, h - (t.ascent() + t.descent()) / 2, t) }
+        val h = height / 2f; val x = width - 7 * d; val w = (if (held) 6 else 4) * d; p.reset(); p.isAntiAlias = true; p.color = withAlpha(Tint.champ, if (held) 1f else .75f); if (held) p.setShadowLayer(10 * d, 0f, 0f, withAlpha(Tint.champ, .7f)); c.drawRoundRect(x - w, h - 21 * d, x, h + 21 * d, w, w, p); p.clearShadowLayer()
+        if (held && word.isNotEmpty()) { val f = Tint.foil; val t = context.ink(context.sp(17f), Tint.onFoil, 500); val s = TextUtils.ellipsize(word, t, width - 74 * d, TextUtils.TruncateAt.END).toString(); val tw = t.measureText(s); val r = x - 24 * d; p.color = f[1]; c.drawRoundRect(r - tw - 32 * d, h - 22 * d, r, h + 22 * d, 22 * d, 22 * d, p); c.drawText(s, r - tw - 16 * d, h - (t.ascent() + t.descent()) / 2, t) }
     }
 }

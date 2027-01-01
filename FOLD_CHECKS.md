@@ -18,8 +18,8 @@ Things the emulator can't show, checked by hand on the Galaxy Z Fold 8 Ultra. Of
 ## Choosing and renaming
 
 - [ ] Select, then sliding across a page of photographs, takes them all without missing any; it rolls on at the foot
-- [ ] Folders open out to a lit square when chosen
-- [ ] Renaming several shows each new name as it's typed; Preview, Rename, then Undo gives every name back
+- [x] Folders open out to a lit square when chosen
+- [x] Renaming several shows each new name as it's typed; Preview, Rename, then Undo gives every name back
 - [ ] Move, walk to another folder, Put here
 - [ ] Held and moved, a file is carried; the dock, and the glass on the rail, take it as the bin
 
@@ -29,12 +29,12 @@ Things the emulator can't show, checked by hand on the Galaxy Z Fold 8 Ultra. Of
 
 ## Viewer
 
-- [ ] Sliding on the left changes the brightness and on the right the volume, and both columns say the level
-- [ ] Closing puts the phone's own brightness back
+- [x] Sliding on the left changes the brightness and on the right the volume, and both columns say the level
+- [x] Closing puts the phone's own brightness back
 - [ ] Tapping twice at a side skips ten seconds; holding plays at double speed; Lock stops everything but Unlock
 - [ ] A film can be pinched closer
-- [ ] Sort a folder by date, then size, then name: swiping follows each
+- [x] Sort a folder by date, then size, then name: swiping follows each
 
 ## Day
 
-- [ ] Day is as easy to read as Night, outdoors, on both screens
+- [x] Day is as easy to read as Night, outdoors, on both screens

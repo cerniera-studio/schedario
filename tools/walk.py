@@ -7,7 +7,7 @@ import glob, json, re, subprocess, sys, time
 PKG = "com.cerniera.schedario"; HOME = "/storage/emulated/0"; A16 = "a16" in sys.argv; FOUR = "four" in sys.argv; THREE = "three" in sys.argv or FOUR; ONE = "two" not in sys.argv and not THREE; TWO = "one" not in sys.argv and not THREE; bad = 0; log = open("walk-four.txt" if FOUR else "walk-three.txt" if THREE else "walk-two.txt" if "two" in sys.argv else "walk.txt", "w")
 
 def sh(*a, t=90):
-    try: return subprocess.run(["adb", "shell", *a], capture_output=True, text=True, timeout=t, stdin=subprocess.DEVNULL).stdout.replace("\r", "")
+    try: return subprocess.run(["adb", "shell", *a], capture_output=True, text=True, errors="replace", timeout=t, stdin=subprocess.DEVNULL).stdout.replace("\r", "")
     except subprocess.TimeoutExpired: return ""
 def say(ok, words):
     global bad; bad += not ok

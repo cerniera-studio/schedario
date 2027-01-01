@@ -88,29 +88,32 @@ object Frond {
 }
 
 /**
- * Storage as one ribbon of light inside glass. It never breaks: at each waist it turns over, one edge becoming the
+ * When the phone filled up, as one ribbon of light: a swell for each month, its height the true size of the files
+ * dated in it, in the colour of whatever most of them are. All that came before runs off the edge in loose strands,
+ * as it is more than could be drawn to scale. It never breaks: at each waist it turns over, one edge becoming the
  * other, so a single line runs from end to end. Every point eases to the next, and there is never a corner. In dp.
+ * [l] and [r] are how far in its words keep; the light itself runs the whole width.
  */
-class Ribbon(val w: Float, private val sizes: LongArray) {
-    class Sort(val id: String, val word: String, val skin: Skin, val body: Int, val lit: Int)
-    private val n = SORTS.size; private val h = HIGH; private val all = sizes.sum().coerceAtLeast(1L).toFloat(); val wide = w > 560
-    /** Where each kind starts and ends. */
-    val spans: List<Pair<Float, Float>>
-    private val wd: FloatArray; private val hh: FloatArray; private val kx = ArrayList<Float>(); private val kh = ArrayList<Float>(); private val km = ArrayList<Float>()
+class Ribbon(val w: Float, private val m: List<Sets.Swell>, private val l: Float, private val r: Float) {
+    class Tone(val body: Int, val lit: Int)
+    private val n = m.size; private val cy = HIGH / 2; private val slot = (w - l - r) / n; private val most = m.drop(1).maxOf { it.size }.coerceAtLeast(1L).toFloat(); private val tones = m.map { tone(it.mostly) }
+    /** Where each month starts and ends. */
+    val spans = List(n) { l + it * slot to l + (it + 1) * slot }
+    private val hh = FloatArray(n) { if (it == 0) 1.1f else 1.3f + 26f * m[it].size / most }
+    private val kx = ArrayList<Float>(); private val kh = ArrayList<Float>(); private val km = ArrayList<Float>()
     private class Turn(val x: Float, val s: Float, val up: Boolean)
-    private val turns: List<Turn>
+    private val turns = (0 until n - 1).map { Turn(spans[it].second, slot * .40f, it % 2 == 1) }
     init {
-        val lead = if (wide) 128f else 12f; val end = if (wide) 30f else 12f; val room = w - lead - end; val least = minOf(if (wide) 82f else 60f, room / n); val ex = FloatArray(n) { (sizes[it] / all).pow(.6f) }; val sum = ex.sum().coerceAtLeast(.001f); wd = FloatArray(n) { least + (room - least * n) * ex[it] / sum }
-        var x = lead; spans = wd.map { v -> val a = x; x += v; a to x }; hh = FloatArray(n) { 34 + 11 * minOf(1f, (sizes[it] / all).pow(.34f) * 1.1f) }
-        fun rest(a: Float, b: Float, m: Float) { kx += a; kh += b; km += m }
-        rest(if (wide) 96f else 3f, .6f, if (wide) 5f else 3f); for (i in 0 until n) { rest((spans[i].first + spans[i].second) / 2, hh[i], 0f); if (i < n - 1) rest(spans[i].second, 12 + .10f * minOf(wd[i], wd[i + 1]), if (i % 2 == 1) 6f else -6f) }; rest(w - 3, .6f, -3f)
-        turns = (0 until n - 1).map { Turn(spans[it].second, minOf(wd[it], wd[it + 1]) * .40f, it % 2 == 1) }
+        fun rest(a: Float, b: Float, c: Float) { kx += a; kh += b; km += c }
+        rest(0f, .8f, 0f); for (i in 0 until n) { rest(mid(i), hh[i], 0f); if (i < n - 1) { val t = minOf(hh[i], hh[i + 1]); rest(spans[i].second, maxOf(1.1f, t * .30f), (if (i % 2 == 1) 1 else -1) * minOf(4f, t * .3f)) } }; rest(w, .4f, 0f)
     }
+    fun mid(i: Int) = (spans[i].first + spans[i].second) / 2
+    fun lit(i: Int) = tones[i].lit
     private fun at(k: List<Float>, x: Float): Float { if (x <= kx[0]) return k[0]; for (i in 1 until kx.size) if (x <= kx[i]) { val u = (x - kx[i - 1]) / (kx[i] - kx[i - 1]); return k[i - 1] + (k[i] - k[i - 1]) * (1 - cos(PI1 * u)) / 2 }; return k.last() }
-    private fun top(x: Float) = h / 2 + at(km, x) - at(kh, x)
-    private fun bot(x: Float) = h / 2 + at(km, x) + at(kh, x)
+    private fun top(x: Float) = cy + at(km, x) - at(kh, x)
+    private fun bot(x: Float) = cy + at(km, x) + at(kh, x)
     private fun cross(j: Turn, x: Float): Float { val u = ((x - j.x + j.s) / (2 * j.s)).coerceIn(0f, 1f); val e = u * u * u * (u * (u * 6 - 15) + 10); val t = top(x); val b = bot(x); return if (j.up) b + (t - b) * e else t + (b - t) * e }
-    private val x0 = kx.first(); private val x1 = kx.last()
+    private val x0 = 0f; private val x1 = w
     private fun run(p: Path, a: Float, b: Float, step: Float, first: Boolean, f: (Float) -> Float) { var x = a; var go = first; while (if (step > 0) x <= b else x >= b) { if (go) p.moveTo(x, f(x)) else p.lineTo(x, f(x)); go = false; x += step } }
     private fun piece(i: Int) = Path().apply {
         val a = turns.getOrNull(i - 1); val b = turns.getOrNull(i); val l = a?.let { it.x - it.s } ?: x0; val r = b?.let { it.x + it.s } ?: x1
@@ -122,21 +125,27 @@ class Ribbon(val w: Float, private val sizes: LongArray) {
     val line: FloatArray = ArrayList<Float>().apply { var x = x0; while (x <= x1) { val j = turns.firstOrNull { abs(x - it.x) <= it.s }; add(x); add(if (j != null) cross(j, x) else if (turns.count { x > it.x } % 2 == 1) bot(x) else top(x)); x += 1f } }.toFloatArray()
 
     fun paint(c: Canvas, night: Boolean) {
-        val p = Paint(); val r = h / 2; val box = RectF(0f, 0f, w, h); val glass = Path().apply { addRoundRect(box, r, r, Path.Direction.CW) }
-        p.fresh(); p.shader = LinearGradient(0f, 0f, w, 0f, if (night) intArrayOf(rgb(0x2C3331), rgb(0x121816), rgb(0x0B100E)) else intArrayOf(rgb(0xC6C0B1), rgb(0xB2AC9D), rgb(0xA9A394)), floatArrayOf(0f, .34f, 1f), Shader.TileMode.CLAMP); p.setShadowLayer(11f, 0f, 6f, 0x88000000.toInt()); c.drawPath(glass, p)
-        c.save(); c.clipPath(glass); val whole = Path().apply { run(this, x0, x1, 1f, true, ::top); run(this, x1, x0, -1f, false, ::bot); close() }; p.fresh(); p.color = rgb(0x0A0F0C); p.setShadowLayer(13f, 0f, 4f, 0xCC000000.toInt()); c.drawPath(whole, p)
-        for (i in 0 until n) {
-            val s = SORTS[i]; fun dim(k: Float) = rgb((((s.body shr 16) and 255) * k).toInt() shl 16 or ((((s.body shr 8) and 255) * k).toInt() shl 8) or ((s.body and 255) * k).toInt())
-            val q = piece(i)
-            c.save(); c.clipPath(q); p.fresh(); p.shader = LinearGradient(0f, r - hh[i], 0f, r + hh[i], intArrayOf(s.body, dim(.62f), dim(.26f)), null, Shader.TileMode.CLAMP); c.drawRect(box, p)
-            for ((x, o) in listOf(spans[i].first - 6 to SORTS.getOrElse(i - 1) { s }.body, spans[i].second + 6 to SORTS.getOrElse(i + 1) { s }.body)) { p.shader = RadialGradient(x, r, wd[i] * .62f, withAlpha(o, .55f), withAlpha(o, 0f), Shader.TileMode.CLAMP); c.drawRect(box, p) }
-            p.fresh(); p.style = Paint.Style.STROKE; p.strokeWidth = 7f; p.color = withAlpha(s.lit, .55f); p.maskFilter = BlurMaskFilter(6f, BlurMaskFilter.Blur.NORMAL); c.drawPath(q, p); p.fresh(); p.style = Paint.Style.STROKE; p.strokeWidth = .8f; p.color = 0x16FFFFFF
-            for (k in 1 until 5) { val f = k / 5f; val g = Path(); run(g, maxOf(x0, spans[i].first - 40), minOf(x1, spans[i].second + 40), 2f, true) { x -> top(x) + (bot(x) - top(x)) * (f + .10f * sin((x - x0) * .021f + k * .8f)) }; c.drawPath(g, p) }
+        val p = Paint(); fun dim(v: Int, k: Float) = rgb((((v shr 16) and 255) * k).toInt().coerceAtMost(255) shl 16 or (((v shr 8) and 255) * k).toInt().coerceAtMost(255).shl(8) or ((v and 255) * k).toInt().coerceAtMost(255))
+        val room = RectF(-PAD, -PAD, w + PAD, HIGH + PAD)
+        // Each month lights the air about it, as far as it weighs
+        for (i in 1 until n) { p.fresh(); p.shader = RadialGradient(mid(i), cy, slot * .8f, withAlpha(tones[i].body, (if (night) .36f else .20f) * m[i].size / most), withAlpha(tones[i].body, 0f), Shader.TileMode.CLAMP); c.drawRect(room, p) }
+        // What came before: strands that gather into the first of the months
+        val from = spans[0].second + slot * .1f; val pale = rgb(if (night) 0xD9CFA8 else 0x7C6A42)
+        for (k in 0 until if (m[0].size > 0) 9 else 1) { val o = if (m[0].size > 0) (k - 4) * 4.6f else 0f; p.fresh(); p.style = Paint.Style.STROKE; p.strokeWidth = if (k == 4 || m[0].size == 0L) 1.3f else .9f; p.shader = LinearGradient(0f, 0f, from, 0f, intArrayOf(withAlpha(pale, .10f), withAlpha(pale, .62f), withAlpha(pale, .85f)), floatArrayOf(0f, .55f, 1f), Shader.TileMode.CLAMP)
+            c.drawPath(Path().apply { run(this, 0f, from, 2f, true) { x -> val u = 1 - x / from; cy + at(km, x) + o * (1 - cos(PI1 * u)) / 2 * (1 + .12f * sin(x * .05f + k)) } }, p) }
+        val whole = Path().apply { run(this, from - slot * .5f, x1, 1f, true, ::top); run(this, x1, from - slot * .5f, -1f, false, ::bot); close() }; p.fresh(); p.color = rgb(0x0A0F0C); p.setShadowLayer(11f, 0f, 4f, if (night) 0xCC000000.toInt() else 0x66000000); c.drawPath(whole, p)
+        for (i in 1 until n) {
+            val s = tones[i]; val h = hh[i]; val q = piece(i)
+            c.save(); c.clipPath(q); p.fresh(); p.shader = LinearGradient(0f, cy - h, 0f, cy + h, intArrayOf(dim(s.body, 1.12f), dim(s.body, .66f), dim(s.body, .26f)), floatArrayOf(0f, .45f, 1f), Shader.TileMode.CLAMP); c.drawRect(room, p)
+            for ((x, o) in listOf(spans[i].first - 4 to if (i > 1) tones[i - 1].body else s.body, spans[i].second + 4 to tones.getOrElse(i + 1) { s }.body)) { p.shader = RadialGradient(x, cy, slot * .55f, withAlpha(o, .5f), withAlpha(o, 0f), Shader.TileMode.CLAMP); c.drawRect(room, p) }
+            p.fresh(); p.style = Paint.Style.STROKE; p.strokeWidth = minOf(6f, h * .5f); p.color = withAlpha(s.lit, .6f); p.maskFilter = BlurMaskFilter(minOf(5f, 1 + h * .25f), BlurMaskFilter.Blur.NORMAL); c.drawPath(q, p); p.fresh(); p.style = Paint.Style.STROKE; p.strokeWidth = .7f; p.color = withAlpha(s.lit, .20f)
+            if (h > 4) for (k in 1 until 7) { val f = k / 7f; val g = Path(); run(g, maxOf(x0, spans[i].first - slot * .4f), minOf(x1, spans[i].second + slot * .4f), 2f, true) { x -> top(x) + (bot(x) - top(x)) * (f + .09f * sin(x * .03f + k * .9f)) }; c.drawPath(g, p) }
             c.restore()
         }
-        val tint = LinearGradient(0f, 0f, w, 0f, IntArray(n) { SORTS[it].lit }, FloatArray(n) { (spans[it].first + spans[it].second) / 2 / w }, Shader.TileMode.CLAMP); p.fresh(); p.style = Paint.Style.STROKE; p.strokeJoin = Paint.Join.ROUND; p.shader = tint; p.strokeWidth = 1f; p.alpha = 107
-        for (f in listOf(::top, ::bot)) c.drawPath(Path().apply { run(this, x0, x1, 1f, true, f) }, p); p.alpha = 255; p.strokeWidth = 1.7f; val l = strand(0, line.size / 2); p.setShadowLayer(5f, 0f, 3f, 0x99000000.toInt()); c.drawPath(l, p); p.setShadowLayer(6f, 0f, 0f, 0xA0FFF6D8.toInt()); c.drawPath(l, p); c.restore()
-        p.fresh(); p.style = Paint.Style.STROKE; p.strokeWidth = 1.2f; p.shader = LinearGradient(0f, 0f, w, h * .6f, intArrayOf(0x78FFFFFF, 0x30FFFFFF, 0x20FFFFFF, rgb(0xF4D696)), floatArrayOf(0f, .35f, .8f, 1f), Shader.TileMode.CLAMP); c.drawRoundRect(.7f, .7f, w - .7f, h - .7f, r, r, p)
+        fun edge(i: Int) = if (i == 0) pale else if (night) tones[i].lit else dim(tones[i].lit, .70f)
+        val tint = LinearGradient(0f, 0f, w, 0f, intArrayOf(withAlpha(pale, .1f)) + IntArray(n) { edge(it) } + intArrayOf(withAlpha(edge(n - 1), 0f)), floatArrayOf(0f) + FloatArray(n) { mid(it) / w } + floatArrayOf(1f), Shader.TileMode.CLAMP)
+        p.fresh(); p.style = Paint.Style.STROKE; p.strokeJoin = Paint.Join.ROUND; p.shader = tint; p.strokeWidth = 1f; p.alpha = 128; for (f in listOf(::top, ::bot)) c.drawPath(Path().apply { run(this, from - slot * .3f, x1, 1f, true, f) }, p)
+        p.alpha = 255; p.strokeWidth = 1.7f; p.setShadowLayer(if (night) 6f else 3f, 0f, 0f, 0xA0FFF6D8.toInt()); c.drawPath(strand((spans[0].second - slot * .4f).toInt(), line.size / 2), p)
     }
     private fun strand(a: Int, b: Int, out: Path = Path()) = out.apply { rewind(); for (i in a until minOf(b, line.size / 2)) if (i == a) moveTo(line[i * 2], line[i * 2 + 1]) else lineTo(line[i * 2], line[i * 2 + 1]) }
 
@@ -150,8 +159,9 @@ class Ribbon(val w: Float, private val sizes: LongArray) {
         val x = line[at * 2]; val y = line[at * 2 + 1]; q.fresh(); q.shader = RadialGradient(x, y, 22f, intArrayOf(rgb(0xFFFDF4), 0xE0FFF0C8.toInt(), 0x50FFD98A, 0x00FFD98A), floatArrayOf(0f, .12f, .4f, 1f), Shader.TileMode.CLAMP); c.drawCircle(x, y, 22f, q)
     }
     companion object {
-        const val HIGH = 96f
-        val SORTS = listOf(Sort(Sets.PHOTOS, "Photos", Skin.PHOTOS, rgb(0x3E8C46), rgb(0xB2D678)), Sort(Sets.FILMS, "Films", Skin.FILMS, rgb(0xB08024), rgb(0xF4C460)), Sort(Sets.MUSIC, "Music", Skin.MUSIC, rgb(0x623E94), rgb(0xB692E0)), Sort(Sets.PAPERS, "Docs", Skin.DOCUMENTS, rgb(0xB09262), rgb(0xF0DCB4)), Sort(Sets.ALL_APPS, "Apps", Skin.APPS, rgb(0x687070), rgb(0xCED4D2)))
+        /** How tall the light itself is, and how far its glow may spread beyond. */
+        const val HIGH = 58f; const val PAD = 20f
+        private fun tone(id: String) = when (id) { Sets.PHOTOS -> Tone(rgb(0x3E8C46), rgb(0xBEDE80)); Sets.FILMS -> Tone(rgb(0xB08024), rgb(0xF6CA68)); Sets.MUSIC -> Tone(rgb(0xA64E18), rgb(0xFFB068)); Sets.PAPERS -> Tone(rgb(0xB09262), rgb(0xF0DCB4)); Sets.INSTALLS -> Tone(rgb(0x6A4E96), rgb(0xBFA4E6)); else -> Tone(rgb(0x687070), rgb(0xCED4D2)) }
     }
 }
 

@@ -413,7 +413,7 @@ val rest = g.drop(k); if (rest.isNotEmpty()) Guide.lines(rest.sumOf { it.items.s
             of == Sets.KEPT -> take(host.kept.map(::File).filter { it.exists() }.map { f -> Item(f.path, f.name, f.isDirectory, if (f.isDirectory) 0L else f.length(), f.lastModified(), count = if (f.isDirectory) f.list()?.size ?: -1 else 0) })
             of == Sets.CACHE -> take(Apps.all.filter { it.cache > 0 }.map { it.item(true) }); of == Sets.APPS -> take(Apps.unused.map { it.item(false) }); of == Sets.ALL_APPS -> take(Apps.all.map { it.item(false) })
             // Thousands of files, so they're put in order off the main thread
-            Sets.has(of) -> { val lot = Phone.lots[of]; val k = host.look(this, of); look = k; if (lot == null && !Phone.read || lot != null && lot.files > 0 && lot.all.isEmpty()) { items = emptyList(); fit(); tellHead() } else Reader.later { val all = lot?.all.orEmpty().map { it.item() }; val g = Guide.of(all, k); val l = g?.flatMap { it.items } ?: Order.sort(all, k); Reader.main.post { if (mine == turn && of == path && seek == null) { groups = g; take(l, true) } } } }
+            Sets.has(of) -> { val lot = Sets.lot(Phone.lots, of); val k = host.look(this, of); look = k; if (lot == null && !Phone.read || lot != null && lot.files > 0 && lot.all.isEmpty()) { items = emptyList(); fit(); tellHead() } else Reader.later { val all = lot?.all.orEmpty().map { it.item() }; val g = Guide.of(all, k); val l = g?.flatMap { it.items } ?: Order.sort(all, k); Reader.main.post { if (mine == turn && of == path && seek == null) { groups = g; take(l, true) } } } }
             else -> Reader.folder(context, of, host.hidden, ::take)
         }
     }

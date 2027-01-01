@@ -5,8 +5,8 @@ Things the emulator can't show, checked by hand on the Galaxy Z Fold 8 Ultra. Of
 ## Home
 
 - [ ] Tilting the phone moves the light across the six folders smoothly, and it comes back to rest when the phone is still
-- [ ] The light runs along the storage ribbon once when Home opens, without a stutter
-- [ ] Home fits the cover without rolling; the leaf, folders, ribbon and bin are sharp on both screens
+- [ ] The light runs along the wave of months once when Home opens, without a stutter
+- [ ] Home fits the cover without rolling; the leaf, folders, wave and bin are sharp on both screens
 - [ ] A folder tapped grows into its page, and Back returns to where it was opened from
 
 ## Dock and rail

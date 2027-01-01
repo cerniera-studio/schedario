@@ -26,7 +26,7 @@ object Reader {
         object : java.util.concurrent.LinkedBlockingDeque<Runnable>() { override fun offer(e: Runnable) = offerFirst(e) }) { Thread(it, "thumbs").apply { priority = Thread.MIN_PRIORITY + 1 } }
 
     val HOME: File get() = Environment.getExternalStorageDirectory()
-    fun title(path: String) = when (path) { HOME.path -> "Folders"; Pane.START -> "Home"; Pane.BIN -> "Recycle Bin"; Pane.TWINS -> "Copies"; else -> Sets.names[path] ?: path.substringAfterLast('/') }
+    fun title(path: String) = when (path) { HOME.path -> "Folders"; Pane.START -> "Home"; Pane.BIN -> "Recycle Bin"; Pane.TWINS -> "Copies"; else -> Sets.name(path) ?: path.substringAfterLast('/') }
     fun later(f: () -> Unit) = reading.execute(f)
 
     /** What is in [dir], unsorted; null when Android keeps it closed or it has gone. */

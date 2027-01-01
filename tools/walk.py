@@ -159,7 +159,11 @@ if not A16 and ONE:
     binned = lambda: int(sh("ls /sdcard/.Schedario/bin | wc -l").strip() or 0)
     k = starts(s, "Harbour_old.apk, "); tap(mid(s["says"][k])); s = until(lambda s: s["chosen"] == 1); say(s["chosen"] == 1 and "plus" in " ".join(s["says"]) and "if these go" in " ".join(s["says"]), f"One tap chooses, and the leaf says what it would give back: {[x for x in s['says'] if 'free now' in x]}"); shot("02h-one-chosen")
     words("All of Copies"); s = until(lambda s: s["chosen"] == 4); time.sleep(.6); shot("02h-copies-chosen"); say(s["chosen"] == 4, f"The ring takes all three copies as well: {s['chosen']}")
-    words("Choose none"); s = until(lambda s: s["chosen"] == 0); w, h = s["view"]; sh("input", "swipe", *map(str, (w // 2, int(h * .78), w // 2, int(h * .34), 500))); time.sleep(1); s = state(); shot("02h-scrolled"); say(s["chosen"] == 0 and s["now"] == 1, "It rolls under the finger and chooses nothing")
+    words("Choose none"); s = until(lambda s: s["chosen"] == 0); w, h = s["view"]
+    for _ in range(5):
+        if h * .35 < mid(s["says"].get(starts(s, "Regatta.mp4"), [0, 0, 0, 0]))[1] < h * .8: break
+        sh("input", "swipe", *map(str, (w // 2, int(h * .78), w // 2, int(h * .50), 700))); time.sleep(1); s = state()
+    shot("02h-scrolled"); say(s["chosen"] == 0 and s["now"] == 1, "It rolls under the finger and chooses nothing")
     a, b = (mid(s["says"][starts(s, n)]) for n in ("Regatta.mp4", "Harvest.mp4")); finger("DOWN", *a)
     for i in range(1, 7): finger("MOVE", a[0] + (b[0] - a[0]) * i / 6, a[1])
     finger("UP", b[0], a[1]); s = until(lambda s: s["chosen"] == 3); shot("02h-slid"); say(s["chosen"] == 3 and s["now"] == 1, f"A finger slid across takes the three it passed: {s['chosen']}")

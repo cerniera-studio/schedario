@@ -352,7 +352,7 @@ val rest = g.drop(k); if (rest.isNotEmpty()) Guide.lines(rest.sumOf { it.items.s
         // Android keeps a page's last measure while its width is the same, so it's told when anything else has changed
         val foot = edge.bottom + dp(12) + dock.slim + dp(8); val clear0 = Rect(edge.left, 0, edge.right, edge.bottom); if (start.safe != clear0 || start.rail != outer || start.room != h - edge.top || start.foot != foot) { start.safe = clear0; start.rail = outer; start.room = h - edge.top; start.foot = foot; start.forceLayout(); roll.forceLayout() }
         // It rolls away under the phone's own bar, never through it
-        roll.at(w, h - edge.top); hero.at(w, 0); den.safe = clear0; den.foot = foot; den.rail = outer; den.aside = aside; den.low = inH < 700 * d; den.forceLayout(); den.at(w, h - edge.top)
+        roll.at(w, h - edge.top); hero.at(w, 0); den.safe = clear0; den.foot = foot; den.rail = outer; den.aside = aside; den.dock = if (aside) edge.left + dp(if (outer) 26 else 12) + dock.measuredWidth else 0; den.low = inH < 700 * d; den.forceLayout(); den.at(w, h - edge.top)
         val l = edge.left + dp(if (outer) 38 else 20); val r = edge.right + dp(20); val cw = w - l - r; val head = hero.measuredHeight - (56 * hero.k * d).toInt(); listTop = head
         if (well.visibility == VISIBLE) { well.at(cw, dp(54)); listTop = hero.measuredHeight - (16 * hero.k * d).toInt() + dp(54) }
         if (note.visibility == VISIBLE) { note.measure(MeasureSpec.makeMeasureSpec(cw, MeasureSpec.EXACTLY), 0); listTop = hero.measuredHeight - dp(6) + note.measuredHeight }

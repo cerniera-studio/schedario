@@ -67,9 +67,9 @@ object Frond {
     fun heart(w: Float, h: Float, share: Float): Pair<Float, Float> { val wide = w > 560; val x = w * if (wide) .57f else .59f; return x to mid(x, w, h, wide) }
     private fun mid(x: Float, w: Float, h: Float, wide: Boolean) = h * (if (wide) .55f else .70f) + sin(x / w * 6.1f + .7f) * if (wide) 15f else 9f
 
-    /** [want]: how full it would be, drawn as an outline round it; 0 for none. */
-    fun draw(c: Canvas, w: Float, h: Float, share: Float, from: Float = 0f, want: Float = 0f) {
-        val n = Kit.dark; val wide = w > 560; fun full(s: Float) = 13 + 30 * minOf(1f, s.pow(.55f) * 1.7f)
+    /** [want]: how full it would be, drawn as an outline round it; 0 for none. [cap]: how far it may swell, where words stand over it. */
+    fun draw(c: Canvas, w: Float, h: Float, share: Float, from: Float = 0f, want: Float = 0f, cap: Float = 43f) {
+        val n = Kit.dark; val wide = w > 560; fun full(s: Float) = 13 + (cap - 13) * minOf(1f, s.pow(.55f) * 1.7f)
         val big = full(share); val a = maxOf(w * if (wide) .40f else .30f, minOf(from, w * .55f)); val b = w * if (wide) .745f else .88f; val cy = h * if (wide) .55f else .70f
         fun mid(x: Float) = mid(x, w, h, wide)
         fun th(x: Float): Float { val u = (x - a) / (b - a); return if (u <= 0 || u >= 1) 0f else big * sin(PI1 * u.pow(.86f)).coerceAtLeast(0f).pow(.92f) }

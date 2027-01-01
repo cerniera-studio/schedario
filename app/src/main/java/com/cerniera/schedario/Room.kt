@@ -40,6 +40,8 @@ class Room(ctx: Context, private val calls: Calls) : ViewGroup(ctx) {
     }
     private val d = resources.displayMetrics.density
     var safe = Rect(); var foot = 0; var rail = false; var aside = false; var low = false
+    /** Where the dock ends, on a page too short to have it at the foot: the panels start clear of it. */
+    var dock = 0
 
     /** One lot that could go, or apps to be seen to one at a time. */
     private class Panel(val id: String, val name: String, val why: String, val skin: Skin, val items: List<Item>, val size: Long, val apps: Boolean = false, val asks: Boolean = false)
@@ -63,7 +65,7 @@ class Room(ctx: Context, private val calls: Calls) : ViewGroup(ctx) {
         override fun climb(from: Long) { val to = Phone.free(); if (still || to <= from) { shown = -1; invalidate(); return }; climbing?.cancel(); climbing = android.animation.ValueAnimator.ofFloat(0f, 1f).setDuration(1100).apply { interpolator = Kit.ease; addUpdateListener { val k = it.animatedValue as Float; shown = if (k >= 1f) -1 else (from + (to - from) * k).toLong(); invalidate() }; start() } }
         override fun onDraw(c: Canvas) {
             val w = width.toFloat(); val (a, b) = Phone.left(now); val u = b.substringBefore(' '); val big = context.whole(a, if (w < 330 * d) 54f else 66f, w * .40f, Tint.ink, display = true, least = 36f); val unit = context.ink(context.sp(27f), Tint.ink, 400, true); val y = 4 * d - big.fontMetrics.ascent * .84f
-            val s = context.whole("free now", 14.5f, w * .4f, Tint.mute); c.save(); c.scale(d, d); Frond.draw(c, w / d, height / d, share(now.toDouble()), (left + maxOf(big.measureText(a) + unit.measureText(u) + 7 * d, s.measureText("free now"))) / d - 4, if (want > 1000) share(now.toDouble() + want) else 0f); c.restore()
+            val s = context.whole("free now", 14.5f, w * .4f, Tint.mute); c.save(); c.scale(d, d); Frond.draw(c, w / d, height / d, share(now.toDouble()), (left + maxOf(big.measureText(a) + unit.measureText(u) + 7 * d, s.measureText("free now"))) / d - 4, if (want > 1000) share(now.toDouble() + want) else 0f, if (w > 560 * d) 43f else maxOf(24f, height / d * .70f - 58)); c.restore()
             c.drawText(a, left, y, big); c.drawText(u, left + big.measureText(a) + 7 * d, y, unit); c.drawText("free now", left, y + 5 * d - s.ascent(), s)
             if (want > 1000) {
                 // What he'd gain, rather than what he'd then have: one small photo changes 7.1 GB to 7.1 GB (Mechack, 1 Jan 2027)
@@ -80,7 +82,7 @@ class Room(ctx: Context, private val calls: Calls) : ViewGroup(ctx) {
 
     private val col = Column(ctx)
     private val roll = object : ScrollView(ctx) { init { isVerticalScrollBarEnabled = false; overScrollMode = OVER_SCROLL_NEVER; clipToPadding = false; isVerticalFadingEdgeEnabled = true; setFadingEdgeLength(ctx.px(16)); addView(col, LayoutParams(-1, -2)) }; override fun getBottomFadingEdgeStrength() = 0f }
-    init { clipChildren = false; listOf(leaf, back, title, waits, tip, none, noneSay, roll).forEach { addView(it) } }
+    init { listOf(leaf, back, title, waits, tip, none, noneSay, roll).forEach { addView(it) } }
 
     /** The panels, under their two headings. */
     private inner class Column(c: Context) : ViewGroup(c) {
@@ -225,10 +227,10 @@ class Room(ctx: Context, private val calls: Calls) : ViewGroup(ctx) {
 
     private var side = 0
     override fun onMeasure(ws: Int, hs: Int) {
-        val w = MeasureSpec.getSize(ws); val h = MeasureSpec.getSize(hs); setMeasuredDimension(w, h); val l = safe.left + context.px(if (rail) 38 else 20); val r = safe.right + context.px(20); side = if (aside) l + ((w - l - r) * .44f).toInt() else w - r
+        val w = MeasureSpec.getSize(ws); val h = MeasureSpec.getSize(hs); setMeasuredDimension(w, h); val l = safe.left + context.px(if (rail) 38 else 20); val r = safe.right + context.px(20); side = if (aside) maxOf(l + ((w - l - r) * .44f).toInt(), dock - context.px(14)) else w - r
         fun View.most(a: Int) = measure(MeasureSpec.makeMeasureSpec(maxOf(0, a), MeasureSpec.AT_MOST), 0)
         fun View.at(a: Int, b: Int) = measure(MeasureSpec.makeMeasureSpec(maxOf(0, a), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(maxOf(0, b), MeasureSpec.EXACTLY))
-        back.at(context.px(48), context.px(52)); title.textSize = if (aside) 29f else 33f; title.most(side - l - context.px(34)); leaf.left = (l - safe.left).toFloat(); leaf.right = if (aside) 0f else context.px(20).toFloat(); leaf.at((if (aside) side else w - safe.right) - safe.left, context.px(if (low || aside) 110 else 126)); tip.most(side - l); waits.measure(MeasureSpec.makeMeasureSpec(side - l - tip.measuredWidth, MeasureSpec.EXACTLY), 0); val nw = (if (aside) w - side - context.px(26) - r else side - l); none.most(nw); noneSay.most(nw)
+        back.at(context.px(48), context.px(52)); title.textSize = if (aside) 29f else 33f; title.most(side - l - context.px(34)); leaf.left = (l - safe.left).toFloat(); leaf.right = if (aside) 0f else context.px(20).toFloat(); leaf.at((if (aside) side else w - safe.right) - safe.left, context.px(if (aside) 116 else if (low) 112 else 128)); tip.most(side - l); waits.measure(MeasureSpec.makeMeasureSpec(side - l - tip.measuredWidth, MeasureSpec.EXACTLY), 0); val nw = (if (aside) w - side - context.px(26) - r else side - l); none.most(nw); noneSay.most(nw)
         val x = if (aside) side + context.px(20) else 0; col.setPadding(if (aside) context.px(6) else l, context.px(if (aside) 4 else 0), r, if (aside) safe.bottom + context.px(12) else foot + context.px(8)); col.forceLayout(); roll.at(w - x, h - if (aside) 0 else under())
     }
     private fun under() = context.px(if (low) 8 else 14) + back.measuredHeight + context.px(2) + leaf.measuredHeight + if (tip.visibility == VISIBLE) tip.measuredHeight else 0

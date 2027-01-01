@@ -166,8 +166,10 @@ object Folder {
     private fun hide(s: Skin, id: String?, w: Float, h: Float): Shader {
         val key = "${s.ordinal}|$id|${w.toInt()}|${h.toInt()}"; hides[key]?.let { return it }; val b = Skin.picture(s); val iw = b.width.toFloat(); val ih = b.height.toFloat(); val z = maxOf(w / iw, h / ih); m.reset()
         if (id == null) { m.setScale(z, z); m.postTranslate((w - iw * z) / 2, (h - ih * z) * .3f) }
-        else { val q = Cut.of(id, s); val j = z * q.near; m.setTranslate(-iw / 2, -ih / 2); m.postScale(if (q.flip) -j else j, j); m.postRotate(q.turn); m.postTranslate(w * (.5f + q.dx), h * ((if (s == Skin.FILMS) .52f else .5f) + q.dy)) }
-        // Turned at the edge of the hide, it runs back on itself, so no cut ever shows a gap
+        else { val q = Cut.of(id, s); fun cut(near: Float, far: Float) { val j = z * near; m.setTranslate(-iw / 2, -ih / 2); m.postScale(if (q.flip) -j else j, j); m.postRotate(q.turn); m.postTranslate(w * (.5f + q.dx * far), h * ((if (s == Skin.FILMS) .52f else .5f) + q.dy * far)) }
+            fun whole(): Boolean { val v = Matrix(); if (!m.invert(v)) return true; val a = floatArrayOf(0f, 0f, w, 0f, 0f, h, w, h); v.mapPoints(a); return (0 until 8 step 2).all { a[it] >= 0f && a[it] <= iw && a[it + 1] >= 0f && a[it + 1] <= ih } }
+            // A cut that would run off the hide shows where it turns back on itself: it's taken nearer the middle, then closer, until it doesn't
+            cut(q.near, 1f); if (s != Skin.FILMS && !whole()) run { for (k in listOf(1f, 1.12f, 1.25f, 1.4f, 1.6f)) for (f in listOf(1f, .75f, .5f, .25f, 0f)) { cut(maxOf(q.near * k, 1f), f); if (whole()) return@run } } }
         return BitmapShader(b, Shader.TileMode.MIRROR, Shader.TileMode.MIRROR).apply { setLocalMatrix(m) }.also { hides.put(key, it) }
     }
 

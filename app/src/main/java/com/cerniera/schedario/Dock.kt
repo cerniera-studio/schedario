@@ -231,7 +231,7 @@ class Side(ctx: Context, private val calls: Calls) : ViewGroup(ctx) {
         override fun onDraw(c: Canvas) {
             val w = width.toFloat(); val h = height.toFloat(); val on = here == to; isSelected = on; r.set(d, d, w - d, h - d); if (to == Sets.ROOM && !on && Phone.tight) { z.fresh(); z.shader = RadialGradient(26 * d, h / 2, w * .62f, withAlpha(Tint.champ, .30f), 0, Shader.TileMode.CLAMP); c.drawRoundRect(r, h / 2, h / 2, z) }; if (on || isPressed) { z.fresh(); z.shader = LinearGradient(0f, 0f, w, 0f, withAlpha(Tint.champ, if (on) .34f else .16f), withAlpha(Tint.champ, .07f), Shader.TileMode.CLAMP); if (on) z.setShadowLayer(12 * d, 0f, 0f, withAlpha(Tint.champ, .22f)); c.drawRoundRect(r, h / 2, h / 2, z) }
             if (on || isFocused) { z.fresh(); z.style = Paint.Style.STROKE; z.strokeWidth = (if (isFocused) 2f else 1f) * d; z.color = withAlpha(Tint.champ, .6f); c.drawRoundRect(r, h / 2, h / 2, z) }
-            Ico.draw(c, icon, 26 * d, h / 2, 24 * d, Tint.ink, z); val t = context.whole(word, 16f, w - 60 * d, Tint.ink); c.drawText(word, 50 * d, h / 2 - (t.ascent() + t.descent()) / 2, t)
+            Ico.draw(c, icon, 26 * d, h / 2, 24 * d, Tint.ink, z); val t = context.whole(word, 16f, w - 66 * d, Tint.ink); c.drawText(word, 50 * d, h / 2 - (t.ascent() + t.descent()) / 2, t)
         }
     }
     private val lines = listOf(Line(Pane.START, Ico.HOME, "Home"), Line(Sets.RECENT, Ico.CLOCK, "Recent"), Line(Reader.HOME.path, Ico.FOLDER, "Folders"), Line(Sets.ROOM, Ico.SPARK, "Make room"))

@@ -80,6 +80,8 @@ object Reader {
     private fun key(i: Item, px: Int) = "${i.path}|${i.date}|${i.size}|$px"
     fun drawn(i: Item) = i.path.startsWith(Apps.AT) || when (i.kind) { Kind.IMAGE, Kind.VIDEO, Kind.AUDIO, Kind.PDF, Kind.APP -> true; else -> false }
     fun ready(i: Item, px: Int): Bitmap? = small[key(i, px)]
+    /** Any size of it that is ready now. */
+    fun near(i: Item): Bitmap? = listOf(256, 192, 320, 128, 384, 96, 448, 512, 640).firstNotNullOfOrNull { ready(i, it) }
 
     /** Asks for [i]'s picture about [px] across. Files with none (a letter, a zip) are never asked for twice. */
     fun picture(c: Context, i: Item, px: Int, then: (Bitmap?) -> Unit) {

@@ -27,6 +27,13 @@ Things the emulator can't show, checked by hand on the Galaxy Z Fold 8 Ultra. Of
 
 - [x] Emptying it from Home, the files turn to dust and drift into the leaf, and the free figure climbs
 
+## Making room (1 Jan 2027)
+
+- [ ] Make room, from the rail on the main screen and from Home on the cover: tapping files, the green outline grows round the leaf and says what you'd gain
+- [ ] Sliding across a panel's files takes them all, and doesn't swipe to the other panel; holding one opens it
+- [ ] Move to the bin, then Undo; then again, and Free it now: dust rises into the leaf and the figure climbs
+- [ ] Main screen: the dock's first key goes back to the last folder, both ways round
+
 ## Viewer
 
 - [x] Sliding on the left changes the brightness and on the right the volume, and both columns say the level

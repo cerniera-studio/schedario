@@ -39,6 +39,8 @@ class Pill(c: Context, words: String, private val icon: Ico? = null, private val
     enum class How { FOIL, GLASS, GOLD, PLAIN, /** On a folder's own material, whatever the light. */ OVER }
     private val d = resources.displayMetrics.density; private val p = Paint(); private val r = RectF()
     var words = words; set(v) { if (field != v) { field = v; contentDescription = v; requestLayout(); invalidate() } }
+    /** Lit a little, because now is when it's wanted. */
+    var glow = false; set(v) { if (field != v) { field = v; invalidate() } }
     init { contentDescription = words; isClickable = true; isFocusable = true; setOnClickListener { tick(); tap() } }
     override fun getAccessibilityClassName(): CharSequence = "android.widget.Button"
     override fun drawableStateChanged() { super.drawableStateChanged(); invalidate() }
@@ -47,13 +49,13 @@ class Pill(c: Context, words: String, private val icon: Ico? = null, private val
     override fun onMeasure(w: Int, h: Int) { val need = (context.ink(context.sp(size), 0, 500).measureText(words) + 2 * side + if (icon != null) 28 * d else 0f).toInt().plus(1).coerceAtLeast(context.px(48)); setMeasuredDimension(resolveSize(need, w), maxOf(context.px(tall), (context.sp(size) * 1.9f).toInt())) }
     override fun onDraw(c: Canvas) {
         val w = width.toFloat(); val h = height.toFloat(); r.set(0f, 0f, w, h); if (isPressed) c.scale(.97f, .97f, w / 2, h / 2)
-        val ink = when (how) { How.FOIL -> { p.fresh(); val f = Tint.foil; p.shader = LinearGradient(0f, 0f, 0f, h, f[0], f[1], Shader.TileMode.CLAMP); p.setShadowLayer(9 * d, 0f, 4 * d, 0x55000000); c.drawRoundRect(r, h / 2, h / 2, p); p.fresh(); p.style = Paint.Style.STROKE; p.strokeWidth = d; p.shader = LinearGradient(0f, 0f, 0f, h * .5f, 0x90FFFFFF.toInt(), 0, Shader.TileMode.CLAMP); c.drawRoundRect(d / 2, d / 2, w - d / 2, h - d / 2, h / 2, h / 2, p); Tint.onFoil }
+        val ink = when (how) { How.FOIL -> { p.fresh(); val f = Tint.foil; p.shader = LinearGradient(0f, 0f, 0f, h, f[0], f[1], Shader.TileMode.CLAMP); if (glow) p.setShadowLayer(16 * d, 0f, 0f, withAlpha(0xFFFFD98A.toInt(), .9f)) else p.setShadowLayer(9 * d, 0f, 4 * d, 0x55000000); c.drawRoundRect(r, h / 2, h / 2, p); p.fresh(); p.style = Paint.Style.STROKE; p.strokeWidth = d; p.shader = LinearGradient(0f, 0f, 0f, h * .5f, 0x90FFFFFF.toInt(), 0, Shader.TileMode.CLAMP); c.drawRoundRect(d / 2, d / 2, w - d / 2, h - d / 2, h / 2, h / 2, p); Tint.onFoil }
             How.GLASS -> { glass(c, r, h / 2, p, d); Tint.mute }
             How.GOLD -> { glass(c, r, h / 2, p, d, com.cerniera.kit.blendOpaque(Tint.glass or (255 shl 24), Tint.champ, .20f), 8f); p.fresh(); p.style = Paint.Style.STROKE; p.strokeWidth = 1.2f * d; p.color = withAlpha(Tint.champ, .75f); c.drawRoundRect(d, d, w - d, h - d, h / 2, h / 2, p); Tint.ink }
             How.OVER -> -1; else -> Tint.champ }
         if (isFocused) { p.fresh(); p.style = Paint.Style.STROKE; p.strokeWidth = 2 * d; p.color = Tint.champ; c.drawRoundRect(d, d, w - d, h - d, h / 2, h / 2, p) }
         val room = w - 2 * side - if (icon != null) 28 * d else 0f; val t = context.whole(words, size, room + 1, ink, 500); val tw = t.measureText(words); val all = tw + if (icon != null) 28 * d else 0f; var x = if (how == How.PLAIN || how == How.OVER) w - side - all else (w - all) / 2; val y = h / 2
-        if (how == How.OVER) t.setShadowLayer(4 * d, 0f, d, 0xB0000000.toInt())
+        if (how == How.OVER) t.setShadowLayer(4 * d, 0f, d, 0xB0000000.toInt()) else if (glow && how == How.PLAIN) { p.fresh(); p.shader = RadialGradient(x + all / 2, y, all * .62f, withAlpha(Tint.champ, .26f), 0, Shader.TileMode.CLAMP); c.save(); c.scale(1f, .5f, 0f, y); c.drawCircle(x + all / 2, y, all * .62f, p); c.restore() }
         if (icon != null && !end) { Ico.draw(c, icon, x + 10 * d, y, 22 * d, if (how == How.FOIL) ink else if (how == How.GLASS) Tint.mute else Tint.champ, p); x += 28 * d }
         c.drawText(words, x, y - (t.ascent() + t.descent()) / 2, t); t.clearShadowLayer(); if (icon != null && end) Ico.draw(c, icon, x + tw + 15 * d, y + if (icon == Ico.DOWN) d else 0f, 19 * d, ink, p)
     }
@@ -81,10 +83,11 @@ class Dock(ctx: Context, private val calls: Calls) : ViewGroup(ctx) {
     enum class Do(val icon: Ico, val word: String, val says: String) {
         HOME(Ico.HOME, "Home", "Home"), FIND(Ico.FIND, "Search", "Search"), OTHER(Ico.PAIR, "Panel", "The other panel"), SPLIT(Ico.PAIR, "Two panels", "Two panels"), CHOOSE(Ico.SELECT, "Select", "Select files"), KEPT(Ico.STAR, "Favourites", "Favourites"), NEW(Ico.PLUS, "New", "New folder or file"),
         RENAME(Ico.PEN, "Rename", "Rename"), MOVE(Ico.MOVE, "Move", "Move"), COPY(Ico.COPY, "Copy", "Copy"), SHARE(Ico.SHARE, "Share", "Share"), MORE(Ico.MORE, "More", "More about these"), BIN(Ico.BIN, "Bin", "Move to the bin"), BACK(Ico.UNDO, "Put back", "Put back where it was"), GONE(Ico.BIN, "Delete", "Delete for good"),
-        ALL(Ico.TICK, "All", "Choose all"), DONE(Ico.TICK, "Done", "Done choosing"), PUT(Ico.TICK, "Put here", "Put them here"), CANCEL(Ico.CLOSE, "Cancel", "Cancel"), PREVIEW(Ico.TICK, "Preview", "Preview the new names")
+        ALL(Ico.TICK, "All", "Choose all"), DONE(Ico.TICK, "Done", "Done choosing"), PUT(Ico.TICK, "Put here", "Put them here"), CANCEL(Ico.CLOSE, "Cancel", "Cancel"), PREVIEW(Ico.TICK, "Preview", "Preview the new names"),
+        LAST(Ico.LAST, "Last folder", "Back to the last folder"), SORT(Ico.SORT, "Sort", "Order, headings and columns"), UNPICK(Ico.CLOSE, "None", "Choose none"), CLEAR(Ico.BIN, "Move to the bin", "Move to the bin"), UNCLEAR(Ico.UNDO, "Undo", "Undo"), FREE(Ico.TICK, "Free it now", "Free it now")
     }
     interface Calls { fun did(a: Do); fun named(s: String) }
-    enum class Mode { REST, CHOOSE, HOLD, NAME }
+    enum class Mode { REST, CHOOSE, HOLD, NAME, ROOM }
     private val d = resources.displayMetrics.density; private val p = Paint(); private val r = RectF()
     var mode = Mode.REST; private set
     /** 0 at rest, 1 grown. */
@@ -95,20 +98,22 @@ class Dock(ctx: Context, private val calls: Calls) : ViewGroup(ctx) {
     inner class Key(val a: Do, private val spoken: Boolean) : View(context) {
         private val z = Paint(); var lean = 0f; var lit = false; set(v) { if (field != v) { field = v; isSelected = v; invalidate() } }; var red = false; var half = -1
         var word = a.word; set(v) { if (field != v) { field = v; invalidate() } }
+        /** One of those there now: beside the rail, Home and Search give their places to the last folder and the order. */
+        var there = a != Do.LAST && a != Do.SORT; private val named = a == Do.LAST
         init { contentDescription = a.says; isClickable = true; isFocusable = true; if (spoken) tag = "act2"; setOnClickListener { tick(); calls.did(a) } }
         override fun getAccessibilityClassName(): CharSequence = "android.widget.Button"
         override fun drawableStateChanged() { super.drawableStateChanged(); invalidate() }
         override fun onDraw(c: Canvas) {
-            val w = width.toFloat(); val h = height.toFloat(); val on = isEnabled; val k = maxOf(lean, if (isPressed) .8f else 0f); val gold = lit || spoken; val ink = withAlpha(if (red) Tint.red else if (gold) Tint.champ else Tint.ink, if (on) 1f else .34f); val y = h / 2 - (if (spoken) 9 else 0) * d - 7 * d * k; val s = 26 * d * (1 + .20f * k)
+            val w = width.toFloat(); val h = height.toFloat(); val on = isEnabled; val k = maxOf(lean, if (isPressed) .8f else 0f); val gold = lit || spoken; val ink = withAlpha(if (red) Tint.red else if (gold) Tint.champ else Tint.ink, if (on) 1f else .34f); val y = h / 2 - (if (spoken || named) 9 else 0) * d - (if (named) 2 else 7) * d * k; val s = 26 * d * (1 + .20f * k)
             if (lit) { z.fresh(); z.shader = RadialGradient(w / 2, y, 26 * d, withAlpha(Tint.champ, .26f), 0, Shader.TileMode.CLAMP); c.drawCircle(w / 2, y, 26 * d, z) }
             if (half >= 0) { z.fresh(); z.color = withAlpha(ink, .85f); val u = s / 24; val x = w / 2 + (if (half == 0) -7f else 1.6f) * u; c.drawRoundRect(x, y - 5 * u, x + 5.4f * u, y + 5 * u, 1.5f * u, 1.5f * u, z) }
             Ico.draw(c, a.icon, w / 2, y, s, ink, z)
-            val show = if (spoken) 1f else k; if (show > .05f) { val t = context.whole(word, 13f, w - 2 * d, if (red) Tint.red else if (spoken) Tint.ink else Tint.champ, 500); t.alpha = ((if (on) 1f else .34f) * show * 255).toInt(); c.drawText(word, (w - t.measureText(word)) / 2, h - 9 * d - t.descent(), t); t.alpha = 255 }
+            val show = if (spoken || named) 1f else k; if (show > .05f) { val t = context.whole(word, 13f, w - 2 * d, if (red) Tint.red else if (spoken) Tint.ink else if (named && k < .3f) Tint.mute else Tint.champ, 500, least = if (named) 12f else 10f); val word = if (named) android.text.TextUtils.ellipsize(word, t, w - 2 * d, android.text.TextUtils.TruncateAt.END).toString() else word; t.alpha = ((if (on) 1f else .34f) * show * 255).toInt(); c.drawText(word, (w - t.measureText(word)) / 2, h - 9 * d - t.descent(), t); t.alpha = 255 }
             if (lit && !spoken) { z.fresh(); z.color = withAlpha(Tint.champ, 1 - k); z.setShadowLayer(8 * d, 0f, 0f, withAlpha(Tint.champ, .7f * (1 - k))); val q = 19 * d; c.drawRoundRect(w / 2 - q, h - 3 * d, w / 2 + q, h + 3 * d, 3 * d, 3 * d, z) }
             if (isFocused) { z.fresh(); z.style = Paint.Style.STROKE; z.strokeWidth = 2 * d; z.color = Tint.champ; c.drawRoundRect(2 * d, 6 * d, w - 2 * d, h - 6 * d, 16 * d, 16 * d, z) }
         }
     }
-    private val rest = listOf(Do.HOME, Do.FIND, Do.OTHER, Do.CHOOSE, Do.KEPT, Do.NEW).map { Key(it, false) }
+    private val rest = listOf(Do.HOME, Do.LAST, Do.SORT, Do.FIND, Do.OTHER, Do.CHOOSE, Do.KEPT, Do.NEW).map { Key(it, false) }
     private var acts: List<Key> = emptyList()
     /** The upper line, while something is chosen or in hand. */
     private val count = LinearLayout(ctx).apply { gravity = Gravity.CENTER_VERTICAL; visibility = GONE }
@@ -123,13 +128,28 @@ class Dock(ctx: Context, private val calls: Calls) : ViewGroup(ctx) {
     private val naming = LinearLayout(ctx).apply { gravity = Gravity.CENTER_VERTICAL; visibility = GONE; setPadding(ctx.px(8), 0, ctx.px(8), 0) }
     private val well = object : LinearLayout(ctx) { val z = Paint(); init { gravity = Gravity.CENTER_VERTICAL; setWillNotDraw(false) }; override fun onDraw(c: Canvas) { r.set(0f, 0f, width.toFloat(), height.toFloat()); glass(c, r, height / 2f, z, d, Tint.ground) } }
 
+    /** Making room: how much is chosen, in the leaf's green, and what can be done with it. */
+    private val going = LinearLayout(ctx).apply { gravity = Gravity.CENTER_VERTICAL; visibility = GONE; setPadding(ctx.px(8), 0, ctx.px(8), 0) }; private var gone = ""
+    private val much = object : View(ctx) { var a = ""; var b = ""; override fun onDraw(c: Canvas) { val s = context.whole(b, 14f, width - 4 * d, Tint.mute); if (a.isEmpty()) { c.drawText(b, 0f, height / 2f - (s.ascent() + s.descent()) / 2, s); return }; val t = context.whole(a, 25f, width - 4 * d, Tint.lime, display = true, least = 18f); val all = t.descent() - t.ascent() * .8f + s.descent() - s.ascent(); var y = (height - all) / 2 - t.ascent() * .8f; c.drawText(a, 0f, y, t); y += t.descent() - s.ascent(); c.drawText(b, 0f, y, s) } }
+    /** [no]: a way to choose none, at the start; [ends]: what can be done, the last of them in foil. */
+    fun making(a: String, b: String, no: Boolean, ends: List<Do>) {
+        much.a = a; much.b = b; much.contentDescription = if (a.isEmpty()) b else "$a, $b"; much.invalidate(); val small = width > 0 && width < 350 * d; val k = "$no|$ends|$small|$foiled"
+        if (k != gone) { gone = k; going.removeAllViews(); if (no) going.addView(Knob(context, Ico.CLOSE, Do.UNPICK.says, false) { calls.did(Do.UNPICK) }, LinearLayout.LayoutParams(context.px(48), context.px(50))); going.addView(much, LinearLayout.LayoutParams(0, context.px(60), 1f).apply { marginStart = context.px(if (no) 4 else 14) })
+            ends.forEach { e -> val foil = e == Do.CLEAR || e == Do.FREE; going.addView(Pill(context, if (small && e == Do.CLEAR) "Bin" else if (small && e == Do.FREE) "Free it" else e.word, null, if (foil) Pill.How.FOIL else Pill.How.PLAIN, 50) { calls.did(e) }.apply { contentDescription = e.says }, LinearLayout.LayoutParams(-2, -2)) } }; go(Mode.ROOM)
+    }
+    private val foiled get() = Kit.dark
+
     init {
-        setWillNotDraw(false); clipChildren = false; isClickable = true; isMotionEventSplittingEnabled = false; elevation = 14 * d; outlineProvider = object : android.view.ViewOutlineProvider() { override fun getOutline(v: View, o: android.graphics.Outline) = o.setRoundRect(0, 0, v.width, v.height, 33 * d) }; count.clipChildren = false; naming.clipChildren = false; rest.forEach(::addView); addView(count); well.addView(field, LinearLayout.LayoutParams(0, -1, 1f)); well.addView(Knob(ctx, Ico.CLOSE, "Cancel the new name", false) { calls.did(Do.CANCEL) }, LinearLayout.LayoutParams(ctx.px(48), ctx.px(48))); naming.addView(well, LinearLayout.LayoutParams(0, ctx.px(50), 1f)); addView(naming)
+        setWillNotDraw(false); clipChildren = false; isClickable = true; isMotionEventSplittingEnabled = false; elevation = 14 * d; outlineProvider = object : android.view.ViewOutlineProvider() { override fun getOutline(v: View, o: android.graphics.Outline) = o.setRoundRect(0, 0, v.width, v.height, 33 * d) }; count.clipChildren = false; naming.clipChildren = false; rest.forEach(::addView); addView(count); well.addView(field, LinearLayout.LayoutParams(0, -1, 1f)); well.addView(Knob(ctx, Ico.CLOSE, "Cancel the new name", false) { calls.did(Do.CANCEL) }, LinearLayout.LayoutParams(ctx.px(48), ctx.px(48))); naming.addView(well, LinearLayout.LayoutParams(0, ctx.px(50), 1f)); addView(naming); going.clipChildren = false; addView(going); rest.forEach { if (!it.there) it.visibility = GONE }
     }
 
-    fun dress() { listOf(big, field).forEach { it.setTextColor(Tint.ink) }; say.invalidate(); field.setHintTextColor(Tint.mute); field.highlightColor = withAlpha(Tint.champ, .4f); (rest + acts).forEach { it.invalidate() }; well.invalidate(); invalidate() }
+    fun dress() { listOf(big, field).forEach { it.setTextColor(Tint.ink) }; say.invalidate(); field.setHintTextColor(Tint.mute); field.highlightColor = withAlpha(Tint.champ, .4f); (rest + acts).forEach { it.invalidate() }; well.invalidate(); much.invalidate(); for (i in 0 until going.childCount) going.getChildAt(i).invalidate(); invalidate() }
     /** What's lit at rest, and what the third key is for: the other panel on the cover, both panels on the main screen. */
-    fun tell(here: Do?, wide: Boolean, split: Boolean, side: Int, free: Boolean) { rest.forEach { k -> k.lit = k.a == here || k.a == Do.OTHER && wide && split; if (k.a == Do.OTHER) { k.half = if (wide) (if (split) 2 else 0) else side; if (k.half == 2) k.half = -1; k.word = if (wide) (if (split) "One panel" else "Two panels") else "Panel ${2 - side}"; k.contentDescription = if (wide) (if (split) "One panel" else "Two panels") else "The other panel" }; if (k.a == Do.CHOOSE) k.isEnabled = free; k.invalidate() } }
+    fun tell(here: Do?, wide: Boolean, split: Boolean, side: Int, free: Boolean, rail: Boolean, lone: Boolean, last: String?, sort: Boolean) {
+        // [lone]: on the turned cover Home has no search of its own, so the dock keeps it
+        var moved = false; rest.forEach { k -> val on = when (k.a) { Do.HOME -> !rail; Do.FIND -> !rail || lone; Do.LAST -> last != null; Do.SORT -> sort; else -> true }; if (k.a == Do.LAST && last != null) { k.word = last; k.contentDescription = "Back to $last" }; if (k.there != on) { k.there = on; moved = true; k.animate().cancel(); k.alpha = 1f; k.translationY = 0f; k.visibility = if (on && (mode == Mode.REST || mode == Mode.HOLD)) VISIBLE else GONE } }; if (moved) requestLayout()
+        rest.forEach { k -> k.lit = k.a == here || k.a == Do.OTHER && wide && split; if (k.a == Do.OTHER) { k.half = if (wide) (if (split) 2 else 0) else side; if (k.half == 2) k.half = -1; k.word = if (wide) (if (split) "One panel" else "Two panels") else "Panel ${2 - side}"; k.contentDescription = if (wide) (if (split) "One panel" else "Two panels") else "The other panel" }; if (k.a == Do.CHOOSE) k.isEnabled = free; k.invalidate() }
+    }
 
     private fun line(first: View?, words: String, more: String, vararg ends: Pair<Do, Boolean>) {
         count.removeAllViews(); count.setPadding(context.px(16), context.px(6), context.px(8), 0); if (first != null) count.addView(first, LinearLayout.LayoutParams(context.px(34), context.px(34)).apply { marginEnd = context.px(12) })
@@ -142,7 +162,7 @@ class Dock(ctx: Context, private val calls: Calls) : ViewGroup(ctx) {
         acts.forEach { it.isEnabled = able(it.a); it.invalidate() }; line(disc, words, more, Do.ALL to false, Do.DONE to false); (count.getChildAt(3) as? Pill)?.let { it.words = if (all) "None" else "All" }; go(Mode.CHOOSE)
     }
     /** Files in hand, on the way to where they'll be put. */
-    fun holding(words: String, more: String, here: Boolean) { if (here) line(null, words, more, Do.CANCEL to false, Do.PUT to true) else line(null, words, more, Do.CANCEL to false); go(Mode.HOLD) }
+    fun holding(words: String, more: String, here: Boolean) { if (here) { line(null, words, more, Do.CANCEL to false, Do.PUT to true); (count.getChildAt(count.childCount - 1) as? Pill)?.glow = true } else line(null, words, more, Do.CANCEL to false); go(Mode.HOLD) }
     fun naming(text: String, hint: String, many: Boolean) { while (naming.childCount > 1) naming.removeViewAt(1); naming.addView(Pill(context, if (many) "Preview" else "Save", null, Pill.How.FOIL, 50) { calls.did(Do.PREVIEW) }, LinearLayout.LayoutParams(-2, -2).apply { marginStart = context.px(8) }); field.hint = hint; quiet = true; field.setText(text); field.setSelection(0, text.length); quiet = false; go(Mode.NAME) }
     fun resting() = go(Mode.REST)
 
@@ -150,7 +170,7 @@ class Dock(ctx: Context, private val calls: Calls) : ViewGroup(ctx) {
         val was = mode; mode = m; val to = if (m == Mode.CHOOSE || m == Mode.HOLD) 1f else 0f
         if (was != m || acts.any { it.visibility != VISIBLE } && m == Mode.CHOOSE) {
             fun see(v: View, on: Boolean) { v.animate().cancel(); if (on) { if (v.visibility != VISIBLE) { v.visibility = VISIBLE; if (still) v.alpha = 1f else { v.alpha = 0f; v.translationY = 12 * d } }; if (!still) v.animate().alpha(1f).translationY(0f).setDuration(200).start() } else if (v.visibility == VISIBLE) { v.visibility = GONE; v.alpha = 1f; v.translationY = 0f } }
-            rest.forEach { see(it, m == Mode.REST || m == Mode.HOLD) }; acts.forEach { see(it, m == Mode.CHOOSE) }; see(count, to == 1f); see(naming, m == Mode.NAME)
+            rest.forEach { see(it, it.there && (m == Mode.REST || m == Mode.HOLD)) }; see(going, m == Mode.ROOM); acts.forEach { see(it, m == Mode.CHOOSE) }; see(count, to == 1f); see(naming, m == Mode.NAME)
         }
         anim?.cancel(); if (still || width == 0) { grown = to; requestLayout() } else if (grown != to) anim = android.animation.ValueAnimator.ofFloat(grown, to).setDuration(Kit.GLIDE).apply { interpolator = Kit.ease; addUpdateListener { grown = it.animatedValue as Float; requestLayout() }; start() } else requestLayout()
     }
@@ -158,26 +178,26 @@ class Dock(ctx: Context, private val calls: Calls) : ViewGroup(ctx) {
     val room get() = if (mode == Mode.CHOOSE || mode == Mode.HOLD) deep else slim
 
     // Something is being carried: the whole bar is the bin's own mouth
-    var called = false; set(v) { if (field != v) { field = v; (rest + acts + listOf(count, naming)).forEach { it.animate().alpha(if (v) 0f else 1f).setDuration(if (still) 0 else 140).start() }; invalidate() } }
+    var called = false; set(v) { if (field != v) { field = v; (rest + acts + listOf(count, naming, going)).forEach { it.animate().alpha(if (v) 0f else 1f).setDuration(if (still) 0 else 140).start() }; invalidate() } }
     var offered = false; set(v) { if (field != v) { field = v; if (v) tick(); invalidate() } }
 
     override fun onMeasure(ws: Int, hs: Int) {
         val w = MeasureSpec.getSize(ws); setMeasuredDimension(w, (slim + (deep - slim) * grown).toInt()); fun View.at(a: Int, b: Int) = measure(MeasureSpec.makeMeasureSpec(a, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(b, MeasureSpec.EXACTLY))
-        val inner = w - context.px(8); rest.forEach { it.at(inner / rest.size, slim) }; if (acts.isNotEmpty()) acts.forEach { it.at(inner / acts.size, slim) }; count.at(w, deep - slim); naming.at(w, slim)
+        val inner = w - context.px(8); val n = rest.count { it.there }; val named = rest.any { it.there && it.a == Do.LAST }; val k = if (named && inner / (n + .35) >= context.px(48)) 1.35 else 1.0; val one = inner / (n + if (named) k - 1 else 0.0); rest.forEach { it.at(if (it.there) (one * if (it.a == Do.LAST) k else 1.0).toInt() else 0, slim) }; if (acts.isNotEmpty()) acts.forEach { it.at(inner / acts.size, slim) }; count.at(w, deep - slim); naming.at(w, slim); going.at(w, slim)
     }
     override fun onLayout(ch: Boolean, l: Int, t: Int, rr: Int, b: Int) {
-        val h = b - t; val x0 = context.px(4); fun row(k: List<Key>) = k.forEachIndexed { i, v -> val x = x0 + i * v.measuredWidth; v.layout(x, h - slim, x + v.measuredWidth, h) }
-        row(rest); row(acts); count.layout(0, 0, rr - l, count.measuredHeight); naming.layout(0, h - slim, rr - l, h)
+        val h = b - t; val x0 = context.px(4); fun row(k: List<Key>) { var x = x0; k.forEach { v -> v.layout(x, h - slim, x + v.measuredWidth, h); x += v.measuredWidth } }
+        row(rest); row(acts); count.layout(0, 0, rr - l, count.measuredHeight); naming.layout(0, h - slim, rr - l, h); going.layout(0, h - slim, rr - l, h)
     }
 
     private var tx = 0f; private var live = 0f; private var from: Key? = null; private var over: Key? = null; private var touching = false; private var y0 = 0f
-    private val row get() = if (mode == Mode.CHOOSE) acts else rest
-    override fun onInterceptTouchEvent(e: MotionEvent) = e.actionMasked == MotionEvent.ACTION_DOWN && mode != Mode.NAME && !called && e.y >= height - slim
+    private val row get() = if (mode == Mode.CHOOSE) acts else rest.filter { it.there }; private val slides get() = mode != Mode.NAME && mode != Mode.ROOM
+    override fun onInterceptTouchEvent(e: MotionEvent) = e.actionMasked == MotionEvent.ACTION_DOWN && slides && !called && e.y >= height - slim
     @android.annotation.SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(e: MotionEvent): Boolean {
         if (called) return true
         when (e.actionMasked) {
-            MotionEvent.ACTION_DOWN -> if (mode != Mode.NAME && e.y >= height - slim) { parent?.requestDisallowInterceptTouchEvent(true); touching = true; y0 = e.y; from = under(e.x); over = from; lean(e.x, 1f) }
+            MotionEvent.ACTION_DOWN -> if (slides && e.y >= height - slim) { parent?.requestDisallowInterceptTouchEvent(true); touching = true; y0 = e.y; from = under(e.x); over = from; lean(e.x, 1f) }
             MotionEvent.ACTION_MOVE -> if (touching) { if (e.y < -60 * d) { touching = false; lean(tx, 0f) } else { val k = under(e.x); if (k !== over) { over = k; tick() }; lean(e.x, 1f) } }
             // Lifted over another than the one first touched, it's the one under the finger that's meant
             MotionEvent.ACTION_UP -> if (touching) { touching = false; val k = under(e.x); lean(tx, 0f); if (k != null && k.isEnabled) k.performClick() }
@@ -191,7 +211,7 @@ class Dock(ctx: Context, private val calls: Calls) : ViewGroup(ctx) {
     private fun set(k: Float) { live = k; for (v in row) { val u = (tx - (v.left + v.width / 2f)) / (54 * d); val a = k * exp(-u * u); if (abs(a - v.lean) > .004f) { v.lean = a; v.invalidate() } }; invalidate() }
 
     override fun onDraw(c: Canvas) {
-        val w = width.toFloat(); val h = height.toFloat(); val q = 33 * d; r.set(0f, 0f, w, h); glass(c, r, q, p, d)
+        val w = width.toFloat(); val h = height.toFloat(); val q = 33 * d; r.set(0f, 0f, w, h); glass(c, r, q, p, d); if (mode == Mode.ROOM && !called) { p.fresh(); p.style = Paint.Style.STROKE; p.strokeWidth = d; p.color = withAlpha(Tint.lime, .45f); c.drawRoundRect(d / 2, d / 2, w - d / 2, h - d / 2, q, q, p) }
         if (live > .01f && !called) { c.save(); val f = Path().apply { addRoundRect(r, q, q, Path.Direction.CW) }; c.clipPath(f); p.fresh(); p.shader = RadialGradient(tx, h, 74 * d, withAlpha(Tint.champ, .38f * live), 0, Shader.TileMode.CLAMP); c.drawRect(r, p); c.restore() }
         if (called) {
             if (offered) { p.fresh(); p.color = withAlpha(Tint.red, .20f); c.drawRoundRect(r, q, q, p) }; p.fresh(); p.style = Paint.Style.STROKE; p.strokeWidth = (if (offered) 2f else 1.2f) * d; p.color = withAlpha(Tint.red, if (offered) 1f else .6f); c.drawRoundRect(d, d, w - d, h - d, q, q, p)
@@ -209,35 +229,31 @@ class Side(ctx: Context, private val calls: Calls) : ViewGroup(ctx) {
         override fun getAccessibilityClassName(): CharSequence = "android.widget.Button"
         override fun drawableStateChanged() { super.drawableStateChanged(); invalidate() }
         override fun onDraw(c: Canvas) {
-            val w = width.toFloat(); val h = height.toFloat(); val on = here == to; isSelected = on; r.set(d, d, w - d, h - d); if (on || isPressed) { z.fresh(); z.shader = LinearGradient(0f, 0f, w, 0f, withAlpha(Tint.champ, if (on) .34f else .16f), withAlpha(Tint.champ, .07f), Shader.TileMode.CLAMP); if (on) z.setShadowLayer(12 * d, 0f, 0f, withAlpha(Tint.champ, .22f)); c.drawRoundRect(r, h / 2, h / 2, z) }
+            val w = width.toFloat(); val h = height.toFloat(); val on = here == to; isSelected = on; r.set(d, d, w - d, h - d); if (to == Sets.ROOM && !on && Phone.tight) { z.fresh(); z.shader = RadialGradient(26 * d, h / 2, w * .62f, withAlpha(Tint.champ, .30f), 0, Shader.TileMode.CLAMP); c.drawRoundRect(r, h / 2, h / 2, z) }; if (on || isPressed) { z.fresh(); z.shader = LinearGradient(0f, 0f, w, 0f, withAlpha(Tint.champ, if (on) .34f else .16f), withAlpha(Tint.champ, .07f), Shader.TileMode.CLAMP); if (on) z.setShadowLayer(12 * d, 0f, 0f, withAlpha(Tint.champ, .22f)); c.drawRoundRect(r, h / 2, h / 2, z) }
             if (on || isFocused) { z.fresh(); z.style = Paint.Style.STROKE; z.strokeWidth = (if (isFocused) 2f else 1f) * d; z.color = withAlpha(Tint.champ, .6f); c.drawRoundRect(r, h / 2, h / 2, z) }
             Ico.draw(c, icon, 26 * d, h / 2, 24 * d, Tint.ink, z); val t = context.whole(word, 16f, w - 60 * d, Tint.ink); c.drawText(word, 50 * d, h / 2 - (t.ascent() + t.descent()) / 2, t)
         }
     }
-    private val lines = listOf(Line(Pane.START, Ico.HOME, "Home"), Line(Sets.RECENT, Ico.CLOCK, "Recent"), Line(Reader.HOME.path, Ico.FOLDER, "Folders"), Line(Sets.ROOM, Ico.ROOM, "Storage"))
+    private val lines = listOf(Line(Pane.START, Ico.HOME, "Home"), Line(Sets.RECENT, Ico.CLOCK, "Recent"), Line(Reader.HOME.path, Ico.FOLDER, "Folders"), Line(Sets.ROOM, Ico.SPARK, "Make room"))
     private val bin = Line(Pane.BIN, Ico.BIN, "Bin"); private val gear = Line("", Ico.GEAR, "Settings")
     private val name = ctx.text("Schedario", 23f, Kit.INK, displayFace = true).apply { isSingleLine = true; gravity = Gravity.CENTER; includeFontPadding = false }
-    private val badge = object : View(ctx) {
-        val a = Trace.of("M31 3C16 4 8 11 11 19c2 6 14 7 17 13 2 5-3 10-13 14 14-1 23-8 21-17-2-8-15-9-17-15-1-4 3-8 12-11zM33 9c3 1 3 5 0 6-2-1-2-4 0-6zM11 37c-4 1-5 6-1 8 3-2 3-6 1-8z"); val z = Paint(); init { importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO }
-        override fun onDraw(c: Canvas) { c.scale(width / 44f, height / 50f); z.fresh(); z.shader = LinearGradient(0f, 0f, 26f, 50f, intArrayOf(0xFFFBE6B2.toInt(), 0xFFD9AE5C.toInt(), 0xFF8E6427.toInt()), null, Shader.TileMode.CLAMP); c.drawPath(a, z) }
-    }
     val glass = Tumbler(ctx) { calls.go(Pane.BIN) }
     private val empty = Pill(ctx, "Empty", null, Pill.How.FOIL, 48) { calls.empty() }
 
-    init { clipChildren = false; (listOf(badge, name) + lines + listOf(bin, glass, empty, gear)).forEach { addView(it) } }
+    init { clipChildren = false; (listOf(name) + lines + listOf(bin, glass, empty, gear)).forEach { addView(it) } }
     fun shape(short: Boolean, edge: android.graphics.Rect) { if (low != short || safe != edge) { low = short; safe = android.graphics.Rect(edge); requestLayout() } }
     fun dress() { name.setTextColor(Tint.ink); (lines + listOf(bin, gear, glass, empty)).forEach { it.invalidate() }; tell(here) }
-    fun tell(at: String) { val to = if (at.startsWith(Sets.CLEAR) || at.startsWith(Sets.TYPES) || at == Sets.COPIES) Sets.ROOM else if (at.startsWith(Reader.HOME.path)) Reader.HOME.path else at; if (to != here) { here = to; (lines + bin).forEach { it.invalidate() } }; val e = if (Phone.binned.isEmpty() || low) GONE else VISIBLE; if (empty.visibility != e) { empty.visibility = e; requestLayout() }; glass.tell() }
+    fun tell(at: String) { val to = if (at.startsWith(Sets.CLEAR) || at == Sets.COPIES) Sets.ROOM else if (at.startsWith(Reader.HOME.path)) Reader.HOME.path else at; here = to; (lines + bin).forEach { it.invalidate() }; val e = if (Phone.binned.isEmpty() || low) GONE else VISIBLE; if (empty.visibility != e) { empty.visibility = e; requestLayout() }; glass.tell() }
     private fun View.see(on: Boolean) { val v = if (on) VISIBLE else GONE; if (visibility != v) visibility = v }
     override fun onMeasure(ws: Int, hs: Int) {
         val w = MeasureSpec.getSize(ws); val h = MeasureSpec.getSize(hs); setMeasuredDimension(w, h); val inn = w - safe.left - context.px(14); fun View.at(a: Int, b: Int) = measure(MeasureSpec.makeMeasureSpec(a, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(b, MeasureSpec.EXACTLY))
-        badge.see(!low); bin.see(low); badge.at(context.px(44), context.px(50)); name.textSize = if (low) 21f else 23f; name.at(inn, (context.sp(26f) * 1.1f).toInt()); (lines + listOf(bin, gear)).forEach { it.at(inn, context.px(if (low) 48 else 52)) }
-        empty.measure(MeasureSpec.makeMeasureSpec(inn, MeasureSpec.AT_MOST), 0); val left = h - safe.top - safe.bottom - context.px(26 + 59 + 26 + 4 * 54 + 52 + 20) - name.measuredHeight; val g = minOf(context.px(116), inn); val whole = left > g + context.px(50) + context.px(62); glass.see(!low && whole); bin.see(low || !whole); if (!whole) empty.visibility = GONE; glass.measure(MeasureSpec.makeMeasureSpec(inn, MeasureSpec.EXACTLY), 0)
+        bin.see(low); name.textSize = if (low) 21f else 23f; name.at(inn, (context.sp(26f) * 1.1f).toInt()); (lines + listOf(bin, gear)).forEach { it.at(inn, context.px(if (low) 48 else 52)) }
+        empty.measure(MeasureSpec.makeMeasureSpec(inn, MeasureSpec.AT_MOST), 0); val left = h - safe.top - safe.bottom - context.px(26 + 28 + 4 * 54 + 52 + 20) - name.measuredHeight; val g = minOf(context.px(116), inn); val whole = left > g + context.px(50) + context.px(62); glass.see(!low && whole); bin.see(low || !whole); if (!whole) empty.visibility = GONE; glass.measure(MeasureSpec.makeMeasureSpec(inn, MeasureSpec.EXACTLY), 0)
     }
     override fun onLayout(ch: Boolean, l: Int, t: Int, rr: Int, b: Int) {
         val x = safe.left + context.px(14); val inn = measuredWidth - x; fun View.put(px: Int, py: Int) = layout(px, py, px + measuredWidth, py + measuredHeight)
         var y = safe.top + context.px(if (low) 10 else 22)
-        if (!low) { badge.put(x + (inn - badge.measuredWidth) / 2 - context.px(5), y); y += context.px(59) }; name.put(x - context.px(5), y); y += name.measuredHeight + context.px(if (low) 4 else 24); lines.forEach { it.put(x, y); y += it.measuredHeight + context.px(if (low) 0 else 2) }; if (bin.visibility == VISIBLE) bin.put(x, y)
+        name.put(x - context.px(5), y); y += name.measuredHeight + context.px(if (low) 4 else 26); lines.forEach { it.put(x, y); y += it.measuredHeight + context.px(if (low) 0 else 2) }; if (bin.visibility == VISIBLE) bin.put(x, y)
         var z = b - t - safe.bottom - context.px(if (low) 6 else 18); gear.put(x, z - gear.measuredHeight); z -= gear.measuredHeight + context.px(8); if (empty.visibility == VISIBLE) { empty.put(x + (inn - empty.measuredWidth) / 2 - context.px(5), z - empty.measuredHeight); z -= empty.measuredHeight + context.px(6) }; if (glass.visibility == VISIBLE) glass.put(x - context.px(5), z - glass.measuredHeight)
     }
     fun overBin(x: Float, y: Float): Boolean { val v = if (glass.visibility == VISIBLE) glass else bin; return x >= 0 && x < width && y >= v.top - 10 * d && y < v.bottom + 10 * d }

@@ -41,6 +41,10 @@ class Cell(ctx: Context) : View(ctx) {
     }
     /** Files are being chosen: each shows the ring it can be taken by. */
     var choosing = false; set(v) { if (field != v) { field = v; invalidate() } }
+    /** Chosen to make room: in the leaf's green, as all that is there. */
+    var green = false
+    /** What's in hand can't be put here. */
+    var dull = false; set(v) { if (field != v) { field = v; faint() } }
     /** The name it is about to be given, shown where it is. */
     var fresh: String? = null; set(v) { if (field != v) { field = v; labelOf = ""; invalidate() } }
     /** Something is held over this folder: it gives, to take it. 0 to 1. */
@@ -55,14 +59,14 @@ class Cell(ctx: Context) : View(ctx) {
         if (pic == null && !i.dir) want(); faint(); describe(); invalidate()
     }
 
-    private fun faint() { alpha = if (lifted) .25f else if (item?.hidden == true) .5f else 1f }
+    private fun faint() { alpha = if (lifted) .25f else if (dull) .3f else if (item?.hidden == true) .5f else 1f }
     private val i0 get() = item!!
     private val own get() = Sets.known(i0.path)
     private fun under(i: Item) = if (i.path.startsWith(Apps.AT)) (if (i.date > 0) "Last opened ${Words.day(i.date).replaceFirstChar { if (it == 'T' || it == 'Y') it.lowercaseChar() else it }}" else "No record of it being opened")
         else if (i.from != null) "From ${Reader.title(i.from.substringBeforeLast('/'))}" else if (Sets.known(i.path)) (if (i.count < 0) "Tap to allow" else Sets.why[i.path]?.replaceFirstChar { it.uppercaseChar() } ?: Words.count(i.count, Sets.said[i.path] ?: if (i.path == Sets.CACHE || i.path == Sets.APPS) "app" else "file"))
         else if (where) "${if (i.dir) "Folder in" else "In"} ${Reader.title(i.path.substringBeforeLast('/'))}, ${Words.day(i.fresh)}" else if (i.dir) (if (i.count < 0) "Kept closed" else Words.count(i.count, "item")) else Words.day(i.date)
     private fun weight(i: Item) = if (i.size > 0 || !i.dir) Words.size(i.size) else if (own && i.count < 0) "Not weighed yet" else if (own || i.count == 0 || Phone.read) "Empty" else ""
-    private fun describe() { item?.let { i -> contentDescription = if (keep != null) "Keeps ${keep!!.name} in ${Reader.title(keep!!.path.substringBeforeLast('/'))}. ${i.name} in ${Reader.title(i.path.substringBeforeLast('/'))} is the copy. Tap to keep that one instead" else i.name + (if (i.dir) ", folder" else "") + ", " + under(i) + (if (i.size > 0) ", ${Words.size(i.size)}" else "") + if (chosen) ", chosen" else "" } }
+    private fun describe() { item?.let { i -> contentDescription = if (keep != null) "Keeps ${keep!!.name} in ${Reader.title(keep!!.path.substringBeforeLast('/'))}. ${i.name} in ${Reader.title(i.path.substringBeforeLast('/'))} is the copy" + if (chosen) ", chosen" else "" else i.name + (if (i.dir) ", folder" else "") + ", " + under(i) + (if (i.size > 0) ", ${Words.size(i.size)}" else "") + if (chosen) ", chosen" else "" } }
 
     private fun size() = when (way) { Way.TILE -> (if (width > 0) width else (140 * d).toInt()).let { ((it + 63) / 64) * 64 }; else -> (96 * d).toInt() }.coerceIn(96, 720)
     private fun want() { val i = item ?: return; Reader.picture(context, i, size()) { b -> if (item?.path == i.path && b != null) { pic = b; invalidate() } }; keep?.let { k -> Reader.picture(context, k, size()) { b -> if (keep?.path == k.path && b != null) { pic2 = b; invalidate() } } } }
@@ -93,13 +97,13 @@ class Cell(ctx: Context) : View(ctx) {
     private fun face(c: Canvas, i: Item, b: Bitmap?, at: RectF, q: Float) {
         c.save(); path.rewind(); path.addRoundRect(at, q, q, Path.Direction.CW); c.clipPath(path); Thing.draw(c, i, b, at, src, p); if (i.kind == Kind.VIDEO) play(c, at); c.restore()
         p.reset(); p.isAntiAlias = true; p.style = Paint.Style.STROKE; p.strokeWidth = d; p.color = 0x30FFFFFF; c.drawRoundRect(at.left + d / 2, at.top + d / 2, at.right - d / 2, at.bottom - d / 2, q, q, p)
-        if (lit > 0) { p.strokeWidth = 2 * d; p.color = withAlpha(0xFFF6DFAE.toInt(), lit); p.setShadowLayer(9 * d, 0f, 0f, withAlpha(0xFFFFD98A.toInt(), .8f * lit)); c.drawRoundRect(at, q, q, p); p.clearShadowLayer() }
+        if (lit > 0) { p.strokeWidth = 2 * d; p.color = withAlpha(if (green) Tint.LIME else 0xFFF6DFAE.toInt(), lit); p.setShadowLayer(9 * d, 0f, 0f, withAlpha(if (green) Tint.LIME else 0xFFFFD98A.toInt(), .8f * lit)); c.drawRoundRect(at, q, q, p); p.clearShadowLayer() }
     }
     private fun play(c: Canvas, at: RectF) { val k = minOf(at.width() * .16f, 17 * d); p.reset(); p.isAntiAlias = true; p.color = 0x8C0E1311.toInt(); c.drawCircle(at.centerX(), at.centerY(), k, p); MarkView.draw(c, Mark.PLAY, at.centerX() + k * .06f, at.centerY(), k * 1.25f, Kit.Fixed.IVORY, p, Path()) }
 
     private fun row(c: Canvas, i: Item) {
         val w = width.toFloat(); val h = height.toFloat(); val on = maxOf(lit, if (isPressed) .5f else 0f)
-        if (on > 0) { p.reset(); p.isAntiAlias = true; p.shader = LinearGradient(-8 * d, 0f, w, 0f, withAlpha(Tint.champ, .20f * on), 0, Shader.TileMode.CLAMP); c.drawRoundRect(-8 * d, 2 * d, w + 8 * d, h - 2 * d, 16 * d, 16 * d, p); p.shader = null }
+        if (on > 0) { p.reset(); p.isAntiAlias = true; p.shader = LinearGradient(-8 * d, 0f, w, 0f, withAlpha(if (green) Tint.lime else Tint.champ, .20f * on), 0, Shader.TileMode.CLAMP); c.drawRoundRect(-8 * d, 2 * d, w + 8 * d, h - 2 * d, 16 * d, 16 * d, p); p.shader = null }
         val q = 52 * d
         if (i.dir) { c.save(); c.translate(0f, (h - 46 * d) / 2); c.scale(d, d); Folder.draw(c, 52f, 46f, Skin.of(i.path, Reader.HOME.path), i.path, maxOf(lit, open)); c.restore() } else { r.set(0f, (h - q) / 2, q, (h + q) / 2); face(c, i, pic, RectF(r), 13 * d) }
         val new = fresh != null && fresh != i.name; val end = if (choosing) w - 40 * d else w; val name = context.ink(context.sp(17f), if (new) Tint.champ else Tint.ink); val under = context.ink(context.sp(14f), Tint.mute); val size = context.ink(context.sp(15f), Tint.champ)
@@ -121,8 +125,8 @@ class Cell(ctx: Context) : View(ctx) {
     }
     /** An empty ring, or a gold one with its tick. */
     private fun ring(c: Canvas, x: Float, y: Float) {
-        val q = 13 * d; p.reset(); p.isAntiAlias = true; val dark = way != Way.ROW || Kit.dark; if (lit < 1f) { p.color = if (dark) 0x44000000 else 0x10000000; c.drawCircle(x, y, q, p); p.style = Paint.Style.STROKE; p.strokeWidth = 1.6f * d; p.color = if (dark) -1 else Tint.mute; if (dark) p.setShadowLayer(3 * d, 0f, d, 0x80000000.toInt()); c.drawCircle(x, y, q, p); p.clearShadowLayer() }
-        if (lit > 0f) { p.reset(); p.isAntiAlias = true; p.shader = LinearGradient(0f, y - q, 0f, y + q, 0xFFFFEEC6.toInt(), 0xFFDCB365.toInt(), Shader.TileMode.CLAMP); p.alpha = (255 * lit).toInt(); p.setShadowLayer(8 * d, 0f, 0f, withAlpha(0xFFFFD98A.toInt(), .6f * lit)); c.drawCircle(x, y, q * (.6f + .4f * lit) + d, p); Ico.draw(c, Ico.TICK, x, y, 17 * d, withAlpha(0xFF1B1509.toInt(), lit), p) }
+        val q = 13 * d; p.reset(); p.isAntiAlias = true; val dark = way != Way.ROW && way != Way.TWIN || Kit.dark; if (lit < 1f) { p.color = if (dark) 0x44000000 else 0x10000000; c.drawCircle(x, y, q, p); p.style = Paint.Style.STROKE; p.strokeWidth = 1.6f * d; p.color = if (dark) -1 else Tint.mute; if (dark) p.setShadowLayer(3 * d, 0f, d, 0x80000000.toInt()); c.drawCircle(x, y, q, p); p.clearShadowLayer() }
+        if (lit > 0f) { p.reset(); p.isAntiAlias = true; p.shader = LinearGradient(0f, y - q, 0f, y + q, if (green) 0xFFDFF0B0.toInt() else 0xFFFFEEC6.toInt(), if (green) 0xFFA5C862.toInt() else 0xFFDCB365.toInt(), Shader.TileMode.CLAMP); p.alpha = (255 * lit).toInt(); p.setShadowLayer(8 * d, 0f, 0f, withAlpha(if (green) Tint.LIME else 0xFFFFD98A.toInt(), .6f * lit)); c.drawCircle(x, y, q * (.6f + .4f * lit) + d, p); Ico.draw(c, Ico.TICK, x, y, 17 * d, withAlpha(0xFF1B1509.toInt(), lit), p) }
     }
 
     private fun lay(n: String, t: android.text.TextPaint, w: Int): StaticLayout { val b = broken(n); return StaticLayout.Builder.obtain(b, 0, b.length, t, w).setBreakStrategy(Layout.BREAK_STRATEGY_SIMPLE).setHyphenationFrequency(Layout.HYPHENATION_FREQUENCY_NONE).setIncludePad(false).build() }
@@ -136,14 +140,14 @@ class Cell(ctx: Context) : View(ctx) {
 
     /** What stays on the left, its copy on the right, joined by a line. */
     private fun twin(c: Canvas, i: Item) {
-        val k = keep ?: return; val w = width.toFloat(); val h = height.toFloat(); val gap = 34 * d; val half = (w - gap) / 2; val q = 50 * d
+        val k = keep ?: return; val all = width.toFloat(); val w = if (choosing) all - 34 * d else all; val h = height.toFloat(); val gap = 26 * d; val half = (w - gap) / 2; val q = 50 * d; if (lit > 0) { p.reset(); p.isAntiAlias = true; p.shader = LinearGradient(all, 0f, half, 0f, withAlpha(Tint.lime, .18f * lit), 0, Shader.TileMode.CLAMP); c.drawRoundRect(half, 2 * d, all + 8 * d, h - 2 * d, 16 * d, 16 * d, p); p.shader = null }
         if (isPressed) { p.reset(); p.isAntiAlias = true; p.color = Tint.line; c.drawRoundRect(-8 * d, 2 * d, w + 8 * d, h - 2 * d, 14 * d, 14 * d, p) }
         fun side(x: Float, f: Item, b: Bitmap?, stays: Boolean) {
-            val sv = if (stays) c.save() else c.saveLayerAlpha(x, 0f, x + half, h, 150); r.set(x, (h - q) / 2, x + q, (h + q) / 2); face(c, f, b, RectF(r), 12 * d)
+            val sv = if (stays || lit > .5f) c.save() else c.saveLayerAlpha(x, 0f, x + half, h, 190); val l0 = lit; if (stays) lit = 0f; r.set(x, (h - q) / 2, x + q, (h + q) / 2); face(c, f, b, RectF(r), 12 * d); lit = l0
             val n = context.ink(context.sp(15f), Tint.ink); val u = context.ink(context.sp(13.5f), if (stays) Tint.champ else Tint.mute); val left = x + q + 10 * d; val room = half - q - 10 * d; val y = h / 2 - 3 * d
-            c.drawText(TextUtils.ellipsize(f.name, n, room, TextUtils.TruncateAt.MIDDLE).toString(), left, y, n); c.drawText(TextUtils.ellipsize((if (stays) "Keep, in " else "Bin, in ") + Reader.title(f.path.substringBeforeLast('/')), u, room, TextUtils.TruncateAt.END).toString(), left, y + context.sp(19f), u); c.restoreToCount(sv)
+            c.drawText(TextUtils.ellipsize(f.name, n, room, TextUtils.TruncateAt.MIDDLE).toString(), left, y, n); c.drawText(TextUtils.ellipsize((if (stays) "Kept, in " else "In ") + Reader.title(f.path.substringBeforeLast('/')), u, room, TextUtils.TruncateAt.END).toString(), left, y + context.sp(19f), u); c.restoreToCount(sv)
         }
-        side(0f, k, pic2, true); side(half + gap, i, pic, false); p.reset(); p.isAntiAlias = true; p.color = Tint.champ; p.strokeWidth = 1.4f * d; p.strokeCap = Paint.Cap.ROUND; c.drawLine(half + 6 * d, h / 2, half + gap - 6 * d, h / 2, p)
+        side(0f, k, pic2, true); side(half + gap, i, pic, false); p.reset(); p.isAntiAlias = true; p.color = Tint.champ; p.strokeWidth = 1.4f * d; p.strokeCap = Paint.Cap.ROUND; c.drawLine(half + 5 * d, h / 2, half + gap - 5 * d, h / 2, p); if (choosing) ring(c, all - 14 * d, h / 2)
     }
 
     companion object {

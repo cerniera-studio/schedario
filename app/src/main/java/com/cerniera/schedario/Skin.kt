@@ -33,6 +33,10 @@ object Tint {
     val champ get() = pick(0xFFE3C68F, 0xFF76531F)
     val line get() = pick(0x2EF6F1E6, 0x2E1D1B19)
     val glass get() = pick(0xFC131B17, 0xFCFAF6EC)
+    /** Space, and only space: what would be free. Everything he can press is gold (Mechack, 1 Jan 2027). */
+    val lime get() = pick(0xFFBEDE80, 0xFF2F6434)
+    /** The same, on a folder's own dark. */
+    const val LIME = 0xFFBEDE80.toInt()
     val red get() = pick(0xFFF2747A, 0xFFA5161E)
     val foil get() = if (Kit.dark) intArrayOf(0xFFF3D795.toInt(), 0xFFC9A052.toInt()) else intArrayOf(0xFFA97C3A.toInt(), 0xFF76531F.toInt())
     val onFoil get() = pick(0xFF1B1509, 0xFFFFF8EA)
@@ -83,8 +87,9 @@ enum class Ico(s: String, val fat: Float = 1.5f, val full: Boolean = false) {
     TICK("M6 12.500l4 4 8-9", 2.4f), CLOSE("M6 6l12 12M18 6L6 18"), BACK("M14.500 5l-7 7 7 7"), DOWN("M7 10l5 5 5-5"), GO("M5 12h14M13.500 6.500L19 12l-5.500 5.500"),
     PEN("M4 20h16M6 15.500l9.500-9.500 3 3L9 18.500l-4 .500z"), MOVE("M4 8v11h16V8M12 3v11M8 10l4 4 4-4"), COPY("M9 9h11v11H9zM5 15H4V4h11v1"), SHARE("M12 15V4M8 7.500L12 3.500l4 4M5 12v8h14v-8"), MORE("M5.500 12h.010M12 12h.010M18.500 12h.010", 3.4f),
     BIN("M4.500 7h15M9.500 7V4h5v3M6.300 7l1 13h9.400l1-13"), UNDO("M8 5L4 9l4 4M4 9h10a5 5 0 010 10H9"), DOTS("M12 5.500v.010M12 12v.010M12 18.500v.010", 3.4f), SPARK("M12 4c.600 5 3 7.400 8 8-5 .600-7.400 3-8 8-.600-5-3-7.400-8-8 5-.600 7.400-3 8-8z", 1.2f, true),
-    CLOCK("M12 4a8 8 0 100 16 8 8 0 000-16zM12 7.500V12l3 2"), FOLDER("M3.500 18V7.500q0-2 2-2h3.200c2 0 1.800 2 3.600 2h6.200q2 0 2 2V18q0 1.500-1.500 1.500H5q-1.500 0-1.500-1.500z"), ROOM("M3.500 18c3 0 3-9 6-9s3 6 5.500 6 2-8 5.500-8M3.500 20.500h17"),
+    CLOCK("M12 4a8 8 0 100 16 8 8 0 000-16zM12 7.500V12l3 2"), FOLDER("M3.500 18V7.500q0-2 2-2h3.200c2 0 1.800 2 3.600 2h6.200q2 0 2 2V18q0 1.500-1.500 1.500H5q-1.500 0-1.500-1.500z"), 
     GEAR("M12 9a3 3 0 100 6 3 3 0 000-6zM12 3.500l1 2.600 2.700-1 .600 2.800 2.800.600-1 2.700 2.600.800-2.600 1 1 2.700-2.800.600-.600 2.800-2.700-1-1 2.600-1-2.600-2.700 1-.600-2.800-2.800-.600 1-2.700-2.600-1 2.600-.800-1-2.700 2.800-.600.600-2.800 2.700 1z"),
+    LAST("M3.500 18V7.500q0-2 2-2h3.200c2 0 1.800 2 3.600 2h6.200q2 0 2 2V18q0 1.500-1.500 1.500H5q-1.500 0-1.500-1.500zM15 13.500H9M11.300 11L8.800 13.500l2.500 2.500"), SORT("M5 7h14M5 12h9.500M5 17h5"),
     SUN("M12 8a4 4 0 100 8 4 4 0 000-8zM12 2.800v2M12 19.200v2M2.800 12h2M19.200 12h2M5.500 5.500l1.400 1.400M17.100 17.100l1.400 1.400M5.500 18.500l1.400-1.400M17.100 6.900l1.400-1.400"), SOUND("M4 9.500h3.500L12 5.500v13l-4.500-4H4zM15.500 9a4.500 4.500 0 010 6M18 6.500a8 8 0 010 11"), LOCK("M6.500 11h11v8.500h-11zM9 11V8a3 3 0 016 0v3"),
     /** The two panels as a pair, and which of them is in hand. */ PAIR("M6.500 5h11q3.500 0 3.500 3.500v7q0 3.500-3.500 3.500h-11Q3 19 3 15.500v-7Q3 5 6.500 5zM12 5v14");
     val path: Path by lazy { Trace.of(s) }
@@ -116,7 +121,7 @@ enum class Skin(val word: String, private val res: Int, s: String) {
         fun picture(s: Skin): Bitmap = synchronized(held) { held.getOrPut(s) { BitmapFactory.decodeResource(from, s.res, BitmapFactory.Options().apply { inScaled = false }) } }
 
         fun of(k: Kind) = when (k) { Kind.IMAGE -> PHOTOS; Kind.VIDEO -> FILMS; Kind.AUDIO -> MUSIC; Kind.ZIP -> ARCHIVES; Kind.APP -> APPS; Kind.PDF, Kind.TEXT, Kind.SHEET -> DOCUMENTS; else -> SYSTEM }
-        private val places = mapOf(Sets.PHOTOS to PHOTOS, Sets.FILMS to FILMS, Sets.MUSIC to MUSIC, Sets.PAPERS to DOCUMENTS, Sets.INSTALLS to APPS, Sets.REST to SYSTEM, Sets.LARGE to FILMS, Sets.OLD to MUSIC, Sets.DOWNLOADS to DOWNLOADS, Sets.SHOTS to SCREENSHOTS, Sets.OLD_INSTALLS to APPS, Sets.COPIES to PHOTOS, Sets.CACHE to SYSTEM, Sets.APPS to APPS, Sets.ALL_APPS to APPS, Sets.ROOM to MUSIC, Sets.RECENT to PHOTOS, Sets.KEPT to MUSIC, Pane.BIN to SYSTEM)
+        private val places = mapOf(Sets.PHOTOS to PHOTOS, Sets.FILMS to FILMS, Sets.MUSIC to MUSIC, Sets.PAPERS to DOCUMENTS, Sets.INSTALLS to APPS, Sets.REST to SYSTEM, Sets.LARGE to MUSIC, Sets.OLD to FILMS, Sets.DOWNLOADS to DOWNLOADS, Sets.SHOTS to SCREENSHOTS, Sets.OLD_INSTALLS to APPS, Sets.COPIES to PHOTOS, Sets.CACHE to SYSTEM, Sets.APPS to ARCHIVES, Sets.ALL_APPS to APPS, Sets.ROOM to MUSIC, Sets.RECENT to PHOTOS, Sets.KEPT to MUSIC, Pane.BIN to SYSTEM)
         /** A folder with a known use wears it from the first; any other, whatever most of its files are. */
         fun of(path: String, home: String): Skin {
             places[path]?.let { return it }; if (path.startsWith(Sets.MONTH)) return Phone.lots[path]?.let { places[it.mostly] } ?: ARCHIVES; if (path == home) return ARCHIVES; val n = path.substringAfterLast('/')

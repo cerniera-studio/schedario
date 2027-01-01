@@ -155,7 +155,7 @@ class Panes(private val act: Activity, host: Pane.Host, private val calls: Calls
     override fun onInterceptTouchEvent(e: MotionEvent): Boolean {
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                if (mode != Mode.ONE) { paneAt(e.x, e.y)?.let { touch(it.side) }; drag = null; return false }; if (broad || e.x < rw) { drag = null; return false }
+                if (mode != Mode.ONE) { paneAt(e.x, e.y)?.let { touch(it.side) }; drag = null; return false }; if (paneAt(e.x, e.y)?.slides(e.rawX, e.rawY) == true) { drag = null; return false }; if (broad || e.x < rw) { drag = null; return false }
                 pace?.recycle(); pace = VelocityTracker.obtain().apply { addMovement(e) }; drag = null
                 if (low.childCount > 0 && e.x >= low.left && e.x < low.right && e.y >= low.top && e.y < low.bottom) return false
                 val caught = glide != null; stop(); drag = Drag(x).apply { x0 = e.x; y0 = e.y; on = caught }; return caught
@@ -205,13 +205,13 @@ class Panes(private val act: Activity, host: Pane.Host, private val calls: Calls
     override fun dispatchDraw(c: Canvas) {
         val w = width.toFloat(); val h = height.toFloat(); val n = Kit.dark; val k = .8f; val wd = w / d; val hd = h / d; val r = rw / d; sky.ask("$width|$height|$rw|$n", (wd * k).toInt(), (hd * k).toInt()) { it.scale(k, k); Sky.paint(it, wd, hd, r, n) }
         sky.b?.let { b -> val a = if (still) 1f else ((SystemClock.uptimeMillis() - sky.since) / 260f).coerceIn(0f, 1f); p.reset(); p.isFilterBitmap = true; p.alpha = (a * 255).toInt(); c.drawBitmap(b, null, RectF(0f, 0f, w, h), p); if (a < 1f) postInvalidateOnAnimation() }
-        c.save(); c.scale(d, d); Sky.edges(c, wd, hd, r, if (rw > 0 || homes.isNotEmpty()) 1f else .3f); c.restore(); super.dispatchDraw(c); p.reset(); p.isAntiAlias = true; p.color = Tint.champ
+        c.save(); c.scale(d, d); Sky.edges(c, wd, hd, r, if (rw > 0 || panes.any { it.bare && it.visibility == VISIBLE }) 1f else .3f); c.restore(); super.dispatchDraw(c); p.reset(); p.isAntiAlias = true; p.color = Tint.champ
         when (mode) { Mode.ONE -> if (x > 0f && x < across) c.drawRect(rw + x - .6f * d, 0f, rw + x + .6f * d, h, p); Mode.SIDE -> { val m = right.left.toFloat(); c.drawRect(m - .5f * d, 0f, m + .5f * d, h, p) }; Mode.STACK -> { val m = right.top.toFloat(); c.drawRect(0f, m - .5f * d, w, m + .5f * d, p) } }
         // By day the rail is pale and a page's head is dark: the phone's own marks, set light for the head, need shade over the rail
-        if (!Kit.dark && rw > 0 && !here.atHome) { val t = bars.top * 1.5f; p.reset(); p.shader = android.graphics.LinearGradient(0f, 0f, 0f, t, 0xA8141A17.toInt(), 0x00141A17, android.graphics.Shader.TileMode.CLAMP); c.drawRect(0f, 0f, w, t, p) }
-        carried?.draw(c); dust?.let { if (it.draw(c)) postInvalidateOnAnimation() else { dust = null; it.then() } }
+        if (!Kit.dark && rw > 0 && !here.bare) { val t = bars.top * 1.5f; p.reset(); p.shader = android.graphics.LinearGradient(0f, 0f, 0f, t, 0xA8141A17.toInt(), 0x00141A17, android.graphics.Shader.TileMode.CLAMP); c.drawRect(0f, 0f, w, t, p) }
+        carried?.draw(c); dust?.let { if (it.draw(c)) postInvalidateOnAnimation() else { dust = null; it.then() } }; fall?.let { if (it.draw(c)) postInvalidateOnAnimation() else fall = null }
     }
-    var dust: Dust? = null; set(v) { field = v; invalidate() }
+    var dust: Dust? = null; set(v) { field = v; invalidate() }; var fall: Fall? = null; set(v) { field = v; invalidate() }
 
     // ---- Carrying ----------------------------------------------------------------------------------------------------------------
 
@@ -317,6 +317,8 @@ class Panes(private val act: Activity, host: Pane.Host, private val calls: Calls
 
     /** The Homes that can be seen, for the light that leans across them. */
     val homes get() = panes.filter { it.atHome && it.visibility == VISIBLE }
+    /** Every leaf that can be seen, Home's or Make room's. */
+    val leaves: List<android.view.View> get() = panes.filter { it.visibility == VISIBLE && it.bare }.map { if (it.inRoom) it.den.leaf else it.start.leaf }
 }
 
 /**
@@ -338,6 +340,18 @@ class Dust(from: List<Pair<android.graphics.Bitmap, RectF>>, private val to: and
             val s = kotlin.math.sin(k * 6 + b.w); val x: Float; val y: Float
             if (to != null) { val m = k * k * (3 - 2 * k); x = b.x + (to.x + b.vx * 1.3f - b.x) * m + s * 52 * d * k * (1 - k); y = b.y + (to.y + (b.w - 3) * 3 * d - b.y) * m - kotlin.math.sin(k * 3.14f) * 30 * d } else { x = b.x + b.vx * k + s * 13 * d * k; y = b.y + b.vy * e * 1.5f }
             if (k == 0f) c.drawRect(x - r, y - r, x + r, y + r, p) else c.drawCircle(x, y, r, p)
+        }
+        return live
+    }
+}
+
+/** What was chosen drops into the dock, one just after another: on its way out, and still to be had back. */
+class Fall(private val from: List<Pair<android.graphics.Bitmap, RectF>>, private val to: android.graphics.PointF, private val d: Float) {
+    private val t0 = SystemClock.uptimeMillis(); private val p = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG); private val r = RectF(); private val src = Rect(); private val q = android.graphics.Path()
+    fun draw(c: Canvas): Boolean {
+        var live = false; from.take(16).forEachIndexed { i, (b0, at) ->
+            val u = (SystemClock.uptimeMillis() - t0 - i * 22) / 430f; if (u >= 1f) return@forEachIndexed; live = true; val k = maxOf(0f, u).let { it * it * (3 - 2 * it) }; val s = at.width() / 2 * (1 - .75f * k); val x = at.centerX() + (to.x - at.centerX()) * k; val y = at.centerY() + (to.y - at.centerY()) * k
+            r.set(x - s, y - s, x + s, y + s); val m = minOf(b0.width, b0.height); src.set((b0.width - m) / 2, (b0.height - m) / 2, (b0.width + m) / 2, (b0.height + m) / 2); c.save(); q.rewind(); q.addRoundRect(r, 13 * d * (1 - .6f * k), 13 * d * (1 - .6f * k), android.graphics.Path.Direction.CW); c.clipPath(q); p.alpha = (255 * (1 - k * k)).toInt(); c.drawBitmap(b0, src, r, p); c.restore()
         }
         return live
     }

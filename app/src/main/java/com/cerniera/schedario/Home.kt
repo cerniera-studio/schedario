@@ -43,14 +43,14 @@ class Home(ctx: Context, private val calls: Calls) : ViewGroup(ctx) {
     private val hail = Hail(ctx); private val gear = Knob(ctx, Ico.DOTS, "Settings") { calls.settings() }; private val ask = Pill(ctx, "Search files", Ico.FIND, Pill.How.GLASS) { calls.find() }
 
     /** How much is free, and the leaf it is. */
-    inner class Room(c: Context) : View(c) {
-        var shown = -1L; private var anim: android.animation.ValueAnimator? = null; private val now get() = if (shown >= 0) shown else Phone.free(); var left = 0f
+    inner class Spare(c: Context) : View(c), Filling {
+        override var shown = -1L; private var anim: android.animation.ValueAnimator? = null; private val now get() = if (shown >= 0) shown else Phone.free(); var left = 0f
         private fun share() = (now.toDouble() / maxOf(1L, Phone.whole())).toFloat()
-        fun heart() = Frond.heart(width / d, height / d, share()).let { it.first * d to it.second * d }
+        override fun heart() = Frond.heart(width / d, height / d, share()).let { it.first * d to it.second * d }
         fun tell() { val (a, b) = Phone.left(); contentDescription = "$a $b of ${whole()}"; invalidate() }
         private fun whole() = "${Math.round(Phone.whole() / 1e9)} GB"
         /** Space given back is seen coming back. */
-        fun climb(from: Long) { val to = Phone.free(); if (still || to <= from) { tell(); return }; anim?.cancel(); anim = android.animation.ValueAnimator.ofFloat(0f, 1f).setDuration(1100).apply { interpolator = Kit.ease; addUpdateListener { val k = it.animatedValue as Float; shown = if (k >= 1f) -1 else (from + (to - from) * k).toLong(); invalidate() }; start() }; tell() }
+        override fun climb(from: Long) { val to = Phone.free(); if (still || to <= from) { tell(); return }; anim?.cancel(); anim = android.animation.ValueAnimator.ofFloat(0f, 1f).setDuration(1100).apply { interpolator = Kit.ease; addUpdateListener { val k = it.animatedValue as Float; shown = if (k >= 1f) -1 else (from + (to - from) * k).toLong(); invalidate() }; start() }; tell() }
         override fun onDraw(c: Canvas) {
             val (a, b) = Phone.left(now); val u = b.substringBefore(' '); val big = context.whole(a, if (width < 330 * d) 54f else 66f, width * .42f, Tint.ink, display = true, least = 40f); val unit = context.ink(context.sp(27f), Tint.ink, 400, true); val y = 6 * d - big.fontMetrics.ascent * .84f
             c.drawText(a, left, y, big); c.drawText(u, left + big.measureText(a) + 7 * d, y, unit); val s = context.whole("free of ${whole()}", 14.5f, width * .5f, Tint.mute);
@@ -58,7 +58,7 @@ class Home(ctx: Context, private val calls: Calls) : ViewGroup(ctx) {
             c.save(); c.scale(d, d); Frond.draw(c, width / d, height / d, share(), (left + maxOf(big.measureText(a) + unit.measureText(u) + 7 * d, s.measureText("free of ${whole()}"))) / d - 4); c.restore(); c.drawText("free of ${whole()}", left, y + 5 * d - s.ascent(), s)
         }
     }
-    val leaf = Room(ctx); private val make = Pill(ctx, "Make room", Ico.SPARK, Pill.How.GOLD) { calls.go(Sets.ROOM, null) }
+    val leaf = Spare(ctx); private val make = Pill(ctx, "Make room", Ico.GO, Pill.How.PLAIN, 48, 16f) { calls.go(Sets.ROOM, null) }
     private val head = ctx.text("Your folders", 24f, Kit.INK, displayFace = true).apply { isSingleLine = true; isAccessibilityHeading = true }; private val all = Pill(ctx, "View all", Ico.GO, Pill.How.PLAIN, 48) { calls.go(Reader.HOME.path, null) }
 
     /** One of the six, in its material's own best view. */
@@ -145,7 +145,7 @@ class Home(ctx: Context, private val calls: Calls) : ViewGroup(ctx) {
     fun dress() { head.setTextColor(Tint.ink); when0.setTextColor(Tint.ink); for (i in 0 until childCount) getChildAt(i).invalidate(); tell() }
     /** Today's words and figures. */
     fun tell() {
-        val h = LocalTime.now().hour; hail.a = "Good " + if (h in 5..11) "morning" else if (h in 12..17) "afternoon" else "evening"; val (n, s) = Phone.fresh; hail.b = if (!Phone.read) "Reading the phone" else if (n == 0) "Nothing new today" else "$n new today, ${Words.size(s)}"; hail.contentDescription = "${hail.a}. ${hail.b}. See what's new"; hail.invalidate(); leaf.tell()
+        val h = LocalTime.now().hour; hail.a = "Good " + if (h in 5..11) "morning" else if (h in 12..17) "afternoon" else "evening"; val (n, s) = Phone.fresh; hail.b = if (!Phone.read) "Reading the phone" else if (n == 0) "Nothing new today" else "$n new today, ${Words.size(s)}"; hail.contentDescription = "${hail.a}. ${hail.b}. See what's new"; hail.invalidate(); leaf.tell(); make.glow = Phone.tight
         val day = System.currentTimeMillis() - 86_400_000L
         val used = maxOf(1L, Phone.whole() - Phone.free())
         fun Tile.weigh(b: Long) { val k = b * 100.0 / used; part = if (b <= 0) "" else if (k < 1) "<1%" else "${Math.round(k)}%"; a = Words.size(b) + if (part.isEmpty()) "" else " · $part" }
@@ -170,7 +170,9 @@ class Home(ctx: Context, private val calls: Calls) : ViewGroup(ctx) {
         listOf(gear, ask, bin).forEach { it.visibility = GONE }; val narrow = beside && r - l < 640 * d; val lw = if (narrow) px(276) else if (beside) ((r - l) * .44f).toInt() - px(13) else r - l; var y = top; var end = l + lw
         if (!rail) { gear.exact(px(50)); put(gear, end - gear.measuredWidth, y); end -= px(58) }; if (wide) { ask.most(px(260)); put(ask, end - ask.measuredWidth, y); end -= ask.measuredWidth + px(12) }
         hail.size = if (beside) 31f else if (low) 34f else 38f; hail.exact(end - l); put(hail, l, y); y += hail.measuredHeight + px(if (beside) 0 else 8)
-        val lh = if (beside) (room - y - foot - band.tall() - (if (rail) 0 else px(70)) - px(4)).coerceIn(px(94), px(124)) else px(if (low) 128 else 142); leaf.left = (l - safe.left).toFloat(); val fw = if (beside) l + lw - safe.left else inW; leaf.measure(MeasureSpec.makeMeasureSpec(fw, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(lh, MeasureSpec.EXACTLY)); put(leaf, safe.left, y); make.most((lw * .62f).toInt()); put(make, l + lw - make.measuredWidth, y + px(if (beside) 6 else 12)); y += lh
+        val spot = room - y - foot - band.tall() - (if (rail) 0 else px(70)) - px(4)
+        // On a short phone turned on its side the wave would run under the dock: there it goes below the folders instead
+        val moved = beside && spot < px(84); val lh = if (moved) px(104) else if (beside) spot.coerceIn(px(84), px(124)) else px(if (low) 128 else 142); leaf.left = (l - safe.left).toFloat(); val fw = if (beside) l + lw - safe.left else inW; leaf.measure(MeasureSpec.makeMeasureSpec(fw, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(lh, MeasureSpec.EXACTLY)); put(leaf, safe.left, y); make.visibility = GONE; if (!rail) { make.most((lw * .62f).toInt()); put(make, l + lw + px(8) - make.measuredWidth, y + px(if (beside) 0 else 4)) }; y += lh
         val tx = if (beside) l + lw + px(if (narrow) 14 else 26) else l; val tw = r - tx; var ty = if (beside) top - px(4) else y; val gap = px(if (narrow) 10 else 14); val one = (tw - 2 * gap) / 3; all.most(tw / 2); head.textSize = 24f; while (head.textSize > context.sp(15f) && head.paint.measureText(head.text.toString()) > tw - all.measuredWidth) head.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, head.textSize - d); head.measure(MeasureSpec.makeMeasureSpec(tw - all.measuredWidth, MeasureSpec.AT_MOST), 0); put(head, tx, ty + (all.measuredHeight - head.measuredHeight) / 2); put(all, r + px(8) - all.measuredWidth, ty); ty += all.measuredHeight
         tiles.forEach { it.two = !beside }; val words = tiles[0].words(); val withBin = !rail; bin.slim = beside || low; if (!beside && withBin && (room - ty - foot - px(14 + 104 + 12 + 16) - band.tall() - 2 * words) / 2 < 80 * d) bin.slim = true
         // The folders take what height the rest leaves, so on most phones the whole page is seen at once
@@ -180,7 +182,7 @@ class Home(ctx: Context, private val calls: Calls) : ViewGroup(ctx) {
         val high = (rest / 2 / d).coerceIn(if (beside) 58f else 80f, minOf(one / d * (if (one > 150 * d) .72f else 1.05f), 134f).coerceAtLeast(80f)); tiles.forEachIndexed { i, t -> t.deep = high; t.exact(one); put(t, tx + (i % 3) * (one + gap), ty + (i / 3) * (t.measuredHeight + px(10))) }; ty += 2 * tiles[0].measuredHeight + px(10)
         if (!beside) y = ty + px(14); if (named) { put(when0, l, y + px(4)); y += when0.measuredHeight + px(4) }
         // From the edge of the page, or of the rail's shore, to the other edge
-        val bl = if (rail) l - px(14) else safe.left; val br = if (beside) l + lw + px(8) else w - safe.right; band.near = l - bl - px(8); band.far = if (beside) px(4) else px(12); band.exact(br - bl); put(band, bl, y); y += band.measuredHeight; if (withBin) { y += px(if (beside) 8 else 12); bin.exact(if (beside) lw else tw); put(bin, l, y); y += bin.measuredHeight }
+        val bl = if (rail) l - px(14) else safe.left; val br = if (beside) l + lw + px(8) else w - safe.right; if (moved) { band.near = 0; band.far = px(8); band.exact(w - safe.right - tx); put(band, tx, ty + px(12)); ty += px(12) + band.measuredHeight } else { band.near = l - bl - px(8); band.far = if (beside) px(4) else px(12); band.exact(br - bl); put(band, bl, y); y += band.measuredHeight }; if (withBin) { y += px(if (beside) 8 else 12); bin.exact(if (beside) lw else tw); put(bin, l, y); y += bin.measuredHeight }
         setMeasuredDimension(w, maxOf(y + foot + px(4), if (beside) ty + safe.bottom + px(10) else 0, room))
     }
     override fun onLayout(c: Boolean, l: Int, t: Int, r: Int, b: Int) { spots.forEach { it.v.layout(it.x, it.y, it.x + it.v.measuredWidth, it.y + it.v.measuredHeight) } }

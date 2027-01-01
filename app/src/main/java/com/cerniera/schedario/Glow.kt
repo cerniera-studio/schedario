@@ -99,7 +99,7 @@ class Ribbon(val w: Float, private val m: List<Sets.Swell>, private val l: Float
     private val n = m.size; private val cy = HIGH / 2; private val slot = (w - l - r) / n; private val most = m.drop(1).maxOf { it.size }.coerceAtLeast(1L).toFloat(); private val tones = m.map { tone(it.mostly) }
     /** Where each month starts and ends. */
     val spans = List(n) { l + it * slot to l + (it + 1) * slot }
-    private val hh = FloatArray(n) { if (it == 0) 1.1f else 1.3f + 26f * m[it].size / most }
+    private val hh = FloatArray(n) { if (it == 0) .7f else 1.3f + 26f * m[it].size / most }
     private val kx = ArrayList<Float>(); private val kh = ArrayList<Float>(); private val km = ArrayList<Float>()
     private class Turn(val x: Float, val s: Float, val up: Boolean)
     private val turns = (0 until n - 1).map { Turn(spans[it].second, slot * .40f, it % 2 == 1) }
@@ -119,7 +119,7 @@ class Ribbon(val w: Float, private val m: List<Sets.Swell>, private val l: Float
         val a = turns.getOrNull(i - 1); val b = turns.getOrNull(i); val l = a?.let { it.x - it.s } ?: x0; val r = b?.let { it.x + it.s } ?: x1
         fun t(x: Float) = if (b != null && !b.up && x > b.x - b.s) cross(b, x) else if (a != null && a.up && x < a.x + a.s) cross(a, x) else top(x)
         fun u(x: Float) = if (b != null && b.up && x > b.x - b.s) cross(b, x) else if (a != null && !a.up && x < a.x + a.s) cross(a, x) else bot(x)
-        run(this, l, r, 1f, true, ::t); run(this, r, l, -1f, false, ::u); close()
+        val s = if (i == 1) spans[0].second else l; run(this, s, r, 1f, true, ::t); run(this, r, s, -1f, false, ::u); close()
     }
     /** The running line: over the first crest, across, under the second, and on. */
     val line: FloatArray = ArrayList<Float>().apply { var x = x0; while (x <= x1) { val j = turns.firstOrNull { abs(x - it.x) <= it.s }; add(x); add(if (j != null) cross(j, x) else if (turns.count { x > it.x } % 2 == 1) bot(x) else top(x)); x += 1f } }.toFloatArray()
@@ -133,7 +133,7 @@ class Ribbon(val w: Float, private val m: List<Sets.Swell>, private val l: Float
         val from = spans[0].second + slot * .1f; val pale = rgb(if (night) 0xD9CFA8 else 0x7C6A42)
         for (k in 0 until if (m[0].size > 0) 9 else 1) { val o = if (m[0].size > 0) (k - 4) * 4.6f else 0f; p.fresh(); p.style = Paint.Style.STROKE; p.strokeWidth = if (k == 4 || m[0].size == 0L) 1.3f else .9f; p.shader = LinearGradient(0f, 0f, from, 0f, intArrayOf(withAlpha(pale, .10f), withAlpha(pale, .62f), withAlpha(pale, .85f)), floatArrayOf(0f, .55f, 1f), Shader.TileMode.CLAMP)
             c.drawPath(Path().apply { run(this, 0f, from, 2f, true) { x -> val u = 1 - x / from; cy + at(km, x) + o * (1 - cos(PI1 * u)) / 2 * (1 + .12f * sin(x * .05f + k)) } }, p) }
-        val whole = Path().apply { run(this, from - slot * .5f, x1, 1f, true, ::top); run(this, x1, from - slot * .5f, -1f, false, ::bot); close() }; p.fresh(); p.color = rgb(0x0A0F0C); p.setShadowLayer(11f, 0f, 4f, if (night) 0xCC000000.toInt() else 0x66000000); c.drawPath(whole, p)
+        val whole = Path().apply { run(this, from, x1, 1f, true, ::top); run(this, x1, from, -1f, false, ::bot); close() }; p.fresh(); p.color = rgb(0x0A0F0C); p.setShadowLayer(11f, 0f, 4f, if (night) 0xCC000000.toInt() else 0x66000000); c.drawPath(whole, p)
         for (i in 1 until n) {
             val s = tones[i]; val h = hh[i]; val q = piece(i)
             c.save(); c.clipPath(q); p.fresh(); p.shader = LinearGradient(0f, cy - h, 0f, cy + h, intArrayOf(dim(s.body, 1.12f), dim(s.body, .66f), dim(s.body, .26f)), floatArrayOf(0f, .45f, 1f), Shader.TileMode.CLAMP); c.drawRect(room, p)
@@ -144,8 +144,8 @@ class Ribbon(val w: Float, private val m: List<Sets.Swell>, private val l: Float
         }
         fun edge(i: Int) = if (i == 0) pale else if (night) tones[i].lit else dim(tones[i].lit, .70f)
         val tint = LinearGradient(0f, 0f, w, 0f, intArrayOf(withAlpha(pale, .1f)) + IntArray(n) { edge(it) } + intArrayOf(withAlpha(edge(n - 1), 0f)), floatArrayOf(0f) + FloatArray(n) { mid(it) / w } + floatArrayOf(1f), Shader.TileMode.CLAMP)
-        p.fresh(); p.style = Paint.Style.STROKE; p.strokeJoin = Paint.Join.ROUND; p.shader = tint; p.strokeWidth = 1f; p.alpha = 128; for (f in listOf(::top, ::bot)) c.drawPath(Path().apply { run(this, from - slot * .3f, x1, 1f, true, f) }, p)
-        p.alpha = 255; p.strokeWidth = 1.7f; p.setShadowLayer(if (night) 6f else 3f, 0f, 0f, 0xA0FFF6D8.toInt()); c.drawPath(strand((spans[0].second - slot * .4f).toInt(), line.size / 2), p)
+        p.fresh(); p.style = Paint.Style.STROKE; p.strokeJoin = Paint.Join.ROUND; p.shader = tint; p.strokeWidth = 1f; p.alpha = 128; for (f in listOf(::top, ::bot)) c.drawPath(Path().apply { run(this, from, x1, 1f, true, f) }, p)
+        p.alpha = 255; p.strokeWidth = 1.7f; p.setShadowLayer(if (night) 6f else 3f, 0f, 0f, 0xA0FFF6D8.toInt()); c.drawPath(strand(0, line.size / 2), p)
     }
     private fun strand(a: Int, b: Int, out: Path = Path()) = out.apply { rewind(); for (i in a until minOf(b, line.size / 2)) if (i == a) moveTo(line[i * 2], line[i * 2 + 1]) else lineTo(line[i * 2], line[i * 2 + 1]) }
 

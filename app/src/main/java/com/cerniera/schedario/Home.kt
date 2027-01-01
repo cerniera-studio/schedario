@@ -112,6 +112,8 @@ class Home(ctx: Context, private val calls: Calls) : ViewGroup(ctx) {
             if (b != null) { p.fresh(); p.isFilterBitmap = true; c.drawBitmap(b, null, RectF(-o, -o, width + o, Ribbon.HIGH * d + o), p) }
             if (b != null && due && Phone.read && !still) { val t = android.os.SystemClock.uptimeMillis(); if (began == 0L) began = t + 260; val u = (t - began) / 1500f; if (u > 1.55f) { due = false; began = 0L } else { c.save(); c.scale(d, d); q.sweep(c, u); c.restore(); postInvalidateOnAnimation() } }
             val ground = if (Kit.dark) 0xFF050907.toInt() else 0xFFEAE4D7.toInt()
+            // The page's own line of light comes down through the first of the words; it dims behind them
+            if (!rail && q.spans.size > 1) { val x = q.spans[0].second * d; val y = (Ribbon.HIGH * d + height) / 2f; c.save(); c.translate(x, y); c.scale(1f, .36f); p.fresh(); val g = if (Kit.dark) 0xFF06100B.toInt() else 0xFFE6E2D4.toInt(); p.shader = android.graphics.RadialGradient(0f, 0f, x * 1.25f, intArrayOf(g, withAlpha(g, .92f), withAlpha(g, 0f)), floatArrayOf(0f, .5f, 1f), Shader.TileMode.CLAMP); c.drawCircle(0f, 0f, x * 1.25f, p); c.restore() }
             wave.forEachIndexed { i, s ->
                 val (a, e) = q.spans.getOrNull(i) ?: return@forEachIndexed; val x = (a + e) / 2 * d; val room = (e - a) * d - 4 * d
                 if (keys[i].isPressed || keys[i].isFocused) { p.fresh(); p.shader = android.graphics.RadialGradient(x, Ribbon.HIGH * d / 2, 46 * d, withAlpha(q.lit(i), .42f), withAlpha(q.lit(i), 0f), Shader.TileMode.CLAMP); c.drawCircle(x, Ribbon.HIGH * d / 2, 46 * d, p) }
@@ -174,9 +176,9 @@ class Home(ctx: Context, private val calls: Calls) : ViewGroup(ctx) {
         // The folders take what height the rest leaves, so on most phones the whole page is seen at once
         val spare = if (beside) room - ty - safe.bottom - px(14) - 2 * words - px(10) else room - ty - foot - px(14) - band.tall() - (if (withBin) px((if (bin.slim) 62 else 104) + 12) else 0) - 2 * words - px(10) - px(6)
         // The wave is named where that leaves the folders a fair size
-        when0.measure(0, 0); val named = !beside && (spare - when0.measuredHeight) / 2 >= 86 * d; if (!named) when0.visibility = GONE; val rest = if (named) spare - when0.measuredHeight else spare
+        when0.measure(0, 0); val named = !beside && (spare / 2 < 80 * d || (spare - when0.measuredHeight - px(4)) / 2 >= 80 * d); if (!named) when0.visibility = GONE; val rest = if (named) spare - when0.measuredHeight - px(4) else spare
         val high = (rest / 2 / d).coerceIn(if (beside) 58f else 80f, minOf(one / d * (if (one > 150 * d) .72f else 1.05f), 134f).coerceAtLeast(80f)); tiles.forEachIndexed { i, t -> t.deep = high; t.exact(one); put(t, tx + (i % 3) * (one + gap), ty + (i / 3) * (t.measuredHeight + px(10))) }; ty += 2 * tiles[0].measuredHeight + px(10)
-        if (!beside) y = ty + px(14); if (named) { put(when0, l, y - px(2)); y += when0.measuredHeight }
+        if (!beside) y = ty + px(14); if (named) { put(when0, l, y + px(4)); y += when0.measuredHeight + px(4) }
         // From the edge of the page, or of the rail's shore, to the other edge
         val bl = if (rail) l - px(14) else safe.left; val br = if (beside) l + lw + px(8) else w - safe.right; band.near = l - bl - px(8); band.far = if (beside) px(4) else px(12); band.exact(br - bl); put(band, bl, y); y += band.measuredHeight; if (withBin) { y += px(if (beside) 8 else 12); bin.exact(if (beside) lw else tw); put(bin, l, y); y += bin.measuredHeight }
         setMeasuredDimension(w, maxOf(y + foot + px(4), if (beside) ty + safe.bottom + px(10) else 0, room))

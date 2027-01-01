@@ -119,7 +119,7 @@ enum class Skin(val word: String, private val res: Int, s: String) {
         private val places = mapOf(Sets.PHOTOS to PHOTOS, Sets.FILMS to FILMS, Sets.MUSIC to MUSIC, Sets.PAPERS to DOCUMENTS, Sets.INSTALLS to APPS, Sets.REST to SYSTEM, Sets.LARGE to FILMS, Sets.OLD to MUSIC, Sets.DOWNLOADS to DOWNLOADS, Sets.SHOTS to SCREENSHOTS, Sets.OLD_INSTALLS to APPS, Sets.COPIES to PHOTOS, Sets.CACHE to SYSTEM, Sets.APPS to APPS, Sets.ALL_APPS to APPS, Sets.ROOM to MUSIC, Sets.RECENT to PHOTOS, Sets.KEPT to MUSIC, Pane.BIN to SYSTEM)
         /** A folder with a known use wears it from the first; any other, whatever most of its files are. */
         fun of(path: String, home: String): Skin {
-            places[path]?.let { return it }; if (path == home) return ARCHIVES; val n = path.substringAfterLast('/')
+            places[path]?.let { return it }; if (path.startsWith(Sets.MONTH)) return Phone.lots[path]?.let { places[it.mostly] } ?: ARCHIVES; if (path == home) return ARCHIVES; val n = path.substringAfterLast('/')
             if (path.substringBeforeLast('/') == home) when (n) { "Download" -> return DOWNLOADS; "Android" -> return SYSTEM }
             if (n.contains("screenshot", true)) return SCREENSHOTS
             Phone.mostly(path)?.let { return of(it) }

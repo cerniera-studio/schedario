@@ -5,7 +5,7 @@ The Cerniera family's file explorer, made for the Galaxy Z Fold in place of Soli
 
 - **Every folder is made of what it holds.** Leaves for photographs, turned metal for films, lit silk for music, paper for documents; each cut its own way, always the same for the same folder. Nothing is a fixed picture: material, size, count and the light that marks something new all come from the files.
 - **The light leans with the phone** across Home's folders. It listens only while Home is on screen, and not at all when Android's animations are off.
-- **Home**: what's new, free space as a leaf that fills as there's more of it, six folders, storage as one ribbon of light, and the bin as a glass with what you threw away standing in it.
+- **Home**: what's new, free space as a leaf that fills as there's more of it, six folders with their size and share of what's used, a wave that shows when the phone filled up (a swell for each month, at its true size; tap one for its files), and the bin as a glass with what you threw away standing in it.
 - **The dock** floats at the foot: slim until the hand reaches for it, slid along with a thumb, and grown to hold what can be done once files are chosen. On the main screen a rail stands beside the page.
 - **Choosing many**: Select, or hold a file, then slide across the rest. Rename, move, copy, share or bin them together.
 - **Bulk rename**: a name with numbers, dates or the old name; replace, add, or change capitals. Each file shows its new name as you type; clashes are seen before anything is changed; all are renamed or none; Undo puts every one back.

@@ -80,7 +80,7 @@ data class Look(val by: By = By.DATE, val up: Boolean = false, val cols: Int = 0
         fun pictured(items: List<Item>): Boolean { val files = items.count { !it.dir }; return files > 0 && items.count { it.kind == Kind.IMAGE || it.kind == Kind.VIDEO } * 2 > files }
 
         /** How a place nobody has set is ordered: the drawer and what could go by weight, files by date. */
-        fun first(path: String, home: String) = if (path == home || path == Sets.TYPES || path.startsWith(Sets.CLEAR)) Look(By.SIZE) else Look()
+        fun first(path: String, home: String) = if (path == home || path == Sets.TYPES || path.startsWith(Sets.CLEAR) || path.startsWith(Sets.MONTH)) Look(By.SIZE) else Look()
 
         /** What a folder nobody has set opens as. */
         fun cols(l: Look, items: List<Item>) = if (l.cols > 0) l.cols else if (pictured(items)) 3 else 1

@@ -95,7 +95,21 @@ class IndexTest {
         assertEquals(listOf("z.zip", "f.mp4"), names("clear:large")); assertEquals(listOf("f.mp4"), names("clear:media")); assertEquals(listOf("x.pdf"), names("clear:downloads")); assertEquals(listOf("Screenshot_1.png"), names("clear:shots")); assertEquals(listOf("app.apk"), names("clear:installs"))
         assertEquals("a file with two reasons is counted once", 600_000_000L + 700_000_000 + 10 + 700_000 + 50 + 6_000_000, Sets.worth(m, listOf(s.all[1], s.all[6])))
         val f = tmp.newFile("lots").also { it.writeText(Sets.save(m)) }; val back = Sets.read(f); assertEquals(m.keys, back.keys); assertEquals(m[Sets.FILMS]!!.size, back[Sets.FILMS]!!.size); assertEquals(2_850_000L, back[Sets.PHOTOS]!!.each)
-        assertTrue(Sets.has(Sets.PHOTOS) && Sets.has("clear:large") && !Sets.has("bin:") && !Sets.has("/s/DCIM") && !Sets.has(Sets.COPIES)); assertTrue(Sets.names.keys.containsAll(m.keys))
+        assertTrue(Sets.has(Sets.PHOTOS) && Sets.has("clear:large") && !Sets.has("bin:") && !Sets.has("/s/DCIM") && !Sets.has(Sets.COPIES)); assertTrue(m.keys.all { Sets.name(it) != null })
+    }
+
+    @Test fun everyFileIsInOneMonthOfTheWave() {
+        val z = ZoneId.of("Europe/London"); fun at(y: Int, mo: Int, d: Int, h: Int = 12) = java.time.LocalDateTime.of(y, mo, d, h, 0).atZone(z).toInstant().toEpochMilli()
+        fun l(p: String, size: Long, t: Long) = Leaf("/s/$p", size, t, false, p.contains("/."))
+        val s = Snap("/s", listOf(l("a.jpg", 30, at(2027, 1, 1, 0)), l("ahead.pdf", 5, at(2031, 5, 1)), l("b.mp4", 900, at(2026, 12, 31, 23)), l("c.jpg", 10, at(2026, 12, 1, 0)), l("d.mp3", 7, at(2026, 10, 9)), l("e.mp3", 40, at(2026, 9, 30, 23)), l("f.jpg", 60, at(2019, 2, 2)), l("none.txt", 1, 0), l("x/.hid.jpg", 999, at(2026, 12, 5))))
+        val m = Sets.of(s, at(2027, 1, 1, 9), z); val w = Sets.wave(m, 4, java.time.YearMonth.of(2027, 1))
+        assertEquals(listOf("Earlier", "Oct", "Nov", "Dec", "Jan"), w.map { it.word }); assertEquals(listOf(101L, 7L, 0L, 910L, 35L), w.map { it.size }); assertEquals("none lost, none twice", 1053L, w.sumOf { it.size })
+        assertEquals(Sets.FILMS, w[3].mostly); assertEquals(Sets.PHOTOS, w[4].mostly); assertEquals("December 2026", Sets.name(w[3].id)); assertEquals("Before October 2026", Sets.name(w[0].id))
+        assertEquals(setOf("e.mp3", "f.jpg", "none.txt"), Sets.lot(m, w[0].id)!!.all.map { it.name }.toSet()); assertEquals(listOf("b.mp4", "c.jpg"), Sets.lot(m, w[3].id)!!.all.map { it.name }); assertNull(Sets.lot(m, w[2].id))
+        assertTrue(w.all { Sets.has(it.id) && Sets.known(it.id) } && !Sets.known("month:soon") && !Sets.known("/s/month:2026-12")); assertEquals(Look(By.SIZE), Look.first(w[3].id, "/s"))
+        // As they were last time, before the phone has been read again; and as an older build left them
+        val f = tmp.newFile("months").also { it.writeText(Sets.save(m)) }; assertEquals(w.map { it.size to it.mostly }, Sets.wave(Sets.read(f), 4, java.time.YearMonth.of(2027, 1)).map { it.size to it.mostly })
+        assertEquals(5L, Sets.read(f.also { it.writeText("type:photos\t5\t1\t9\t2") })[Sets.PHOTOS]!!.size)
     }
 
     @Test fun emptyingCanBeWatchedAndStopped() {

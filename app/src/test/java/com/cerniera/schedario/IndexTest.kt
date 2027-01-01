@@ -93,7 +93,12 @@ class IndexTest {
         val m = Sets.of(s, now); fun names(id: String) = m[id]?.all?.map { it.name }.orEmpty()
         assertEquals(listOf("tiny.png", "a.jpg", "Screenshot_2.png", "Screenshot_1.png", "b.jpg"), names(Sets.PHOTOS)); assertEquals("icons don't count towards a usual photo", 2_850_000L, m[Sets.PHOTOS]!!.each); assertEquals(listOf("z.zip"), names(Sets.REST))
         assertEquals(listOf("z.zip", "f.mp4"), names("clear:large")); assertEquals(listOf("f.mp4"), names("clear:media")); assertEquals(listOf("x.pdf"), names("clear:downloads")); assertEquals(listOf("Screenshot_1.png"), names("clear:shots")); assertEquals(listOf("app.apk"), names("clear:installs"))
-        assertEquals("a file with two reasons is counted once", 600_000_000L + 700_000_000 + 10 + 700_000 + 50 + 6_000_000, Sets.worth(m, listOf(s.all[1], s.all[6])))
+        // b.jpg is a copy of a.jpg, and the old install file is the one kept of two
+        val apk = s.all.first { it.name == "app.apk" }; val o = Sets.apart(m, listOf(listOf(s.all[0], s.all[1]), listOf(apk, l("Documents/app.apk", 50, 60)))); fun at(id: String) = o[id]?.map { it.path }.orEmpty()
+        assertEquals("each thing once, under its first reason", listOf("/s/DCIM/b.jpg", "/s/Documents/app.apk"), at(Sets.COPIES)); assertEquals(listOf("/s/Movies/f.mp4"), at(Sets.OLD)); assertEquals("not again among the large", listOf("/s/Download/z.zip"), at(Sets.LARGE)); assertEquals(listOf("/s/Download/x.pdf"), at(Sets.DOWNLOADS))
+        assertTrue("the one kept of a set is offered nowhere", o.values.flatten().none { it.path == apk.path || it.path == s.all[0].path });
+        assertEquals("nothing is there twice", o.values.flatten().size, o.values.flatten().map { it.path }.toSet().size)
+        assertTrue(Sets.gathers(Sets.ROOM) && Sets.gathers(Sets.COPIES) && Sets.gathers(Sets.OLD) && !Sets.gathers(Sets.CACHE) && !Sets.gathers(Sets.APPS) && !Sets.gathers(Sets.PHOTOS))
         val f = tmp.newFile("lots").also { it.writeText(Sets.save(m)) }; val back = Sets.read(f); assertEquals(m.keys, back.keys); assertEquals(m[Sets.FILMS]!!.size, back[Sets.FILMS]!!.size); assertEquals(2_850_000L, back[Sets.PHOTOS]!!.each)
         assertTrue(Sets.has(Sets.PHOTOS) && Sets.has("clear:large") && !Sets.has("bin:") && !Sets.has("/s/DCIM") && !Sets.has(Sets.COPIES)); assertTrue(m.keys.all { Sets.name(it) != null })
     }

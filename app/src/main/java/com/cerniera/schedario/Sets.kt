@@ -45,7 +45,7 @@ object Sets {
     val names = linkedMapOf(PHOTOS to "Photos", FILMS to "Films", MUSIC to "Music", PAPERS to "Documents", INSTALLS to "Install files", REST to "Everything else",
         "clear:large" to "Large files", "clear:media" to "Old films and music", "clear:downloads" to "Old downloads", "clear:shots" to "Old screenshots", "clear:installs" to "Old install files", COPIES to "Copies", CACHE to "App cache", APPS to "Unused apps", ALL_APPS to "Apps", ROOM to "Make room", RECENT to "Recent", KEPT to "Favourites")
     /** What puts a file there, in words, under its title. */
-    val why = mapOf("clear:large" to "500 MB and over", "clear:media" to "unchanged for three months", "clear:downloads" to "here for over a month", "clear:shots" to "over a month old", "clear:installs" to "over a week old")
+    val why = mapOf("clear:large" to "500 MB and over", "clear:media" to "not new for 3 months", "clear:downloads" to "here for over a month", "clear:shots" to "over a month old", "clear:installs" to "over a week old")
     val said = mapOf(PHOTOS to "photo", FILMS to "film", MUSIC to "song", PAPERS to "document")
 
     fun isApps(path: String) = path == CACHE || path == APPS || path == ALL_APPS
@@ -79,8 +79,18 @@ object Sets {
         }
     }
 
-    /** What Clear out holds, each file counted once however many reasons it has. */
-    fun worth(l: Map<String, Lot>, twins: List<Leaf>): Long { val seen = HashSet<String>(); return (l.filterKeys { it.startsWith(CLEAR) }.values.flatMap { it.all } + twins).filter { seen.add(it.path) }.sumOf { it.size } }
+    /** The pages of Make room that hold files: what's chosen on any of them is one pile. */
+    fun gathers(path: String) = path == COPIES || path.startsWith(CLEAR) && !isApps(path)
+    /**
+     * Each thing that could go, in one place only and under the first reason it has, so the sizes add up. The one
+     * kept of a set of copies is offered nowhere: whatever is chosen here, one of each is always left.
+     */
+    fun apart(l: Map<String, Lot>, twins: List<List<Leaf>>): Map<String, List<Leaf>> {
+        val seen = twins.mapNotNull { it.firstOrNull()?.path }.toHashSet(); val o = LinkedHashMap<String, List<Leaf>>()
+        for (id in listOf(COPIES, OLD_INSTALLS, SHOTS, DOWNLOADS, OLD, LARGE)) { val a = (if (id == COPIES) twins.flatMap { it.drop(1) } else l[id]?.all.orEmpty()).filter { seen.add(it.path) }.sortedByDescending { it.size }; if (a.isNotEmpty()) o[id] = a }
+        return o
+    }
+
 
     // ---- Kept from last time, so Home and the packs are right at once --------------------------------------------------
 

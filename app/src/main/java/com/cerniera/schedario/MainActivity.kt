@@ -127,7 +127,7 @@ class MainActivity : Activity(), Pane.Host, Panes.Calls, Viewer.Calls, Side.Call
     /** The phone's own marks at the top stay readable: a page's head is dark by day too. */
     private fun marks() {
         val bars = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
-        window.insetsController?.setSystemBarsAppearance(if (Kit.dark || viewer != null || panes?.panes?.filter { it.visibility == View.VISIBLE && it.top == 0 }?.all { !it.atHome } == true) 0 else bars, bars)
+        window.insetsController?.setSystemBarsAppearance(if (Kit.dark || viewer != null || panes?.panes?.filter { it.visibility == View.VISIBLE && it.top == 0 }?.all { !it.bare } == true) 0 else bars, bars)
     }
 
     private fun rebuild() { val v = viewer; panes?.let { p -> places(p); p.panes.forEach { it.rest() } }; chosen = emptySet(); chosenIn = null; naming = null; build(true); if (v != null) { host.removeView(v); host.addView(v) } }
@@ -189,14 +189,50 @@ class MainActivity : Activity(), Pane.Host, Panes.Calls, Viewer.Calls, Side.Call
 
     // ---- What the panels ask -----------------------------------------------------------------------------
 
-    override fun chosen(p: Pane) = if (chosenIn === p) chosen else emptySet()
-    override fun choosing(p: Pane) = chosenIn === p
+    override fun chosen(p: Pane) = if (p.piling) pile else if (chosenIn === p) chosen else emptySet()
+    override fun choosing(p: Pane) = p.piling || chosenIn === p
     override fun look(p: Pane, path: String) = if (path == Pane.BIN || path == Sets.RECENT) Look() else if (path == Sets.KEPT) Look(By.NAME, true) else if (Sets.isApps(path)) Look(By.SIZE) else looks.of(p.side, path) ?: Look.first(path, Reader.HOME.path)
     override fun changed(p: Pane) {
         // What was chosen in a folder is let go of when the folder is left
         if (chosenIn === p && chosenAt != p.path + p.seek) clear()
+        // So is what was chosen to go, once neither panel is making room
+        if (panes?.panes?.none { it.piling } == true) { pile = emptySet(); went = null }
+        if (p.seek == null && (p.real && p.path != Reader.HOME.path || p.path.startsWith(Sets.TYPES) && p.path != Sets.ALL_APPS) && been.firstOrNull() != p.path) { been = (listOf(p.path) + been.filter { it != p.path }).take(5); prefs.edit().putString("been", been.joinToString("\n")).apply() }
         panes?.tell(); docks(); backs(); marks(); lean(); record()
     }
+    private var been: List<String> by object : kotlin.properties.ReadWriteProperty<Any?, List<String>> { private var l: List<String>? = null; override fun getValue(thisRef: Any?, property: kotlin.reflect.KProperty<*>) = l ?: prefs.getString("been", "")!!.split("\n").filter { it.isNotEmpty() }.also { l = it }
+    override fun setValue(thisRef: Any?, property: kotlin.reflect.KProperty<*>, value: List<String>) { l = value } }
+    override fun last(p: Pane) = been.firstOrNull { it != p.path && (Sets.known(it) || File(it).isDirectory) }
+
+    // ---- Making room ---------------------------------------------------------------------------------------------
+
+    /** What's chosen to go: one pile, whichever of Make room's pages it was chosen on. */
+    override var pile: Set<String> = emptySet(); private set
+    /** What has gone from it to the bin and can still be had back, or freed for good. */
+    private class Went(val steps: List<Pair<File, File>>, val size: Long, val seen: List<android.graphics.Bitmap>)
+    private var went: Went? = null
+    override val just get() = went?.size ?: 0L
+    private fun piled() = if (pile.isEmpty()) emptyList() else Phone.room.values.flatten().filter { it.path in pile }
+    private fun heap(s: Set<String>) { pile = s; panes?.panes?.forEach { if (it.piling) it.refresh() }; docks(); record() }
+    private fun making(q: Pane) {
+        val l = piled(); val w = went; if (l.isNotEmpty()) q.dock.making(Words.size(l.sumOf { it.size }), "${Words.count(l.size, "file")} chosen", true, listOf(Dock.Do.CLEAR))
+        else if (w != null) q.dock.making(Words.size(w.size), "in the bin, not free yet", false, listOf(Dock.Do.UNCLEAR, Dock.Do.FREE)) else q.dock.making("", "Tap or slide over what can go", false, listOf(Dock.Do.ALL))
+    }
+    /** To the bin. A copy goes only once it has been read against the one that's kept. */
+    private fun clearOut(p: Pane) {
+        val l = piled(); val ps = panes ?: return; if (l.isEmpty()) return; val kept = Phone.twins.flatMap { g -> g.drop(1).map { it.path to g[0].path } }.toMap(); val (c, o) = l.partition { it.path in kept }; val size = l.sumOf { it.size }; val a = IntArray(2); ps.getLocationInWindow(a)
+        val seen = if (p.inRoom) p.den.going(a) else p.cells().filter { it.item?.path in pile }.mapNotNull { v -> Reader.near(v.item!!)?.let { b -> val z = IntArray(2); v.getLocationInWindow(z); val s = minOf(v.width, v.height).toFloat(); val x = (z[0] - a[0]).toFloat(); val y = (z[1] - a[1]).toFloat(); b to RectF(x, y, x + s, y + s) } }
+        if (!still && seen.isNotEmpty()) ps.fall = Fall(seen, android.graphics.PointF(p.x + p.dock.left + p.dock.width / 2f, p.y + p.dock.top + 24 * resources.displayMetrics.density), resources.displayMetrics.density)
+        val watch = Doing(if (c.isEmpty()) "Binning" else "Checking copies", size)
+        working.execute {
+            val r = runCatching { val x = if (c.isEmpty()) Hands.Done(Hands.Did.BINNED, emptyList()) else hands.binCopies(c.map { File(kept.getValue(it.path)) to File(it.path) }, watch); if (x.problem == "Stopped" || o.isEmpty()) x else hands.bin(o.map { File(it.path) }, watch).let { y -> Hands.Done(Hands.Did.BINNED, x.steps + y.steps, x.problem ?: y.problem) } }.getOrElse { Hands.Done(Hands.Did.BINNED, emptyList(), it.message ?: "That couldn't be done") }
+            runOnUiThread {
+                watch.done(); val g = r.steps.map { it.first.path }.toSet(); val was = went; if (g.isNotEmpty()) went = Went(was?.steps.orEmpty() + r.steps, just + l.filter { it.path in g }.sumOf { it.size }, (seen.map { it.first } + was?.seen.orEmpty()).take(8)); pile = pile - g
+                tellPhone(r); Phone.drop(g); Phone.after(r.steps); panes?.panes?.forEach { it.without(g); it.reload() }; if (r.problem != null) say(r.problem) else { note = null; bars() }; record()
+            }
+        }
+    }
+
     override fun turned() { panes?.tell(); backs(); marks(); lean(); record() }
     override fun up(p: Pane) { if (p.seek != null) p.endFind() else p.up() }
 
@@ -214,8 +250,10 @@ class MainActivity : Activity(), Pane.Host, Panes.Calls, Viewer.Calls, Side.Call
         }
     }
     /** Held, a file is chosen and what can be done with it comes up while the finger is still down. Moving on from there carries it. */
+    override fun look(p: Pane, i: Item, of: List<Item>) { host.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS); if (i.kind.plays) play(p, i, of) else openElsewhere(i) }
+    override fun lodge(i: Item, cache: Boolean) = lodger(i, cache)
     override fun held(p: Pane, i: Item, x: Float, y: Float) {
-        if (p.path == Pane.TWINS || Sets.isApps(p.path) || clip != null) return
+        if (p.piling || Sets.isApps(p.path) || clip != null) return
         if (i.path !in chosen(p)) take(p, chosen(p) + i.path); p.reveal(i.path)
         panes?.lift(pool(p).filter { it.path in chosen }.sortedBy { it.path != i.path }, p, x, y)
     }
@@ -235,8 +273,11 @@ class MainActivity : Activity(), Pane.Host, Panes.Calls, Viewer.Calls, Side.Call
         when (a) {
             Dock.Do.HOME -> { clear(); p.go(Pane.START) }; Dock.Do.FIND -> { clear(); p.find() }; Dock.Do.KEPT -> { clear(); p.go(Sets.KEPT) }; Dock.Do.NEW -> make(p)
             Dock.Do.OTHER, Dock.Do.SPLIT -> panes?.let { q -> if (!q.broad) q.settle(1 - p.side) else { val on = !q.two; prefs.edit().putBoolean("two", on).apply(); q.two = on; val o = q.panes[1 - p.side]; if (on && o.atHome && p.atHome) o.go(Reader.HOME.path, false) } }
-            Dock.Do.CHOOSE -> if (clip != null) say("Put these down first") else { if (p.atHome || p.path == Sets.ROOM) p.go(Reader.HOME.path); take(p, emptySet()) }
-            Dock.Do.DONE -> clear(); Dock.Do.ALL -> take(p, if (pool(p).size == l.size) emptySet() else pool(p).map { it.path }.toSet())
+            Dock.Do.CHOOSE -> if (clip != null) say("Put these down first") else { if (p.atHome) p.go(Reader.HOME.path); take(p, emptySet()) }
+            Dock.Do.LAST -> last(p)?.let { clear(); p.go(it) }; Dock.Do.SORT -> sort(p)
+            Dock.Do.UNPICK -> heap(emptySet()); Dock.Do.CLEAR -> clearOut(p); Dock.Do.UNCLEAR -> went?.let { w -> went = null; undo(Hands.Done(Hands.Did.BINNED, w.steps)); docks(); panes?.panes?.forEach { if (it.inRoom) it.den.marks() } }
+            Dock.Do.FREE -> went?.let { w -> sure("Delete ${if (w.steps.size == 1) w.steps[0].first.name else Words.count(w.steps.size, "file")} for good?", "This frees ${Words.size(w.size)}. ${if (w.steps.size == 1) "It" else "They"} can't be brought back.") { forget(w.steps.map { it.second.path }.toSet()) } }
+            Dock.Do.DONE -> clear(); Dock.Do.ALL -> if (p.piling) heap(pile + pool(p).map { it.path }) else take(p, if (pool(p).size == l.size) emptySet() else pool(p).map { it.path }.toSet())
             Dock.Do.RENAME -> if (l.any { ours(it.path) }) say(stays(l)!!) else name(p, l)
             Dock.Do.MOVE, Dock.Do.COPY -> if (a == Dock.Do.MOVE && l.any { ours(it.path) }) say(stays(l)!!) else { clip = Clip(l, a == Dock.Do.COPY); clear(); if (!p.real) p.go(Reader.HOME.path) else bars() }
             Dock.Do.SHARE -> shareAll(l); Dock.Do.MORE -> details(l)
@@ -354,8 +395,8 @@ class MainActivity : Activity(), Pane.Host, Panes.Calls, Viewer.Calls, Side.Call
 
     // ---- Choosing several -----------------------------------------------------------------------------------
 
-    override fun choose(p: Pane, i: Item) { if (p.path == Pane.TWINS) return; take(p, if (i.path in chosen(p)) chosen(p) - i.path else chosen(p) + i.path) }
-    private fun take(p: Pane, set: Set<String>) { if (naming != null) unname(); val was = chosenIn; chosen = set; chosenIn = p; chosenAt = p.path + p.seek; if (was != null && was !== p) was.refresh(); p.refresh(); p.tellHead(); docks(); backs(); record() }
+    override fun choose(p: Pane, i: Item) { take(p, if (i.path in chosen(p)) chosen(p) - i.path else chosen(p) + i.path) }
+    private fun take(p: Pane, set: Set<String>) { if (p.piling) { heap(set); return }; if (naming != null) unname(); val was = chosenIn; chosen = set; chosenIn = p; chosenAt = p.path + p.seek; if (was != null && was !== p) was.refresh(); p.refresh(); p.tellHead(); docks(); backs(); record() }
     private fun clear() { if (naming != null) unname(); val p = chosenIn ?: return; chosen = emptySet(); chosenIn = null; p.refresh(); p.tellHead(); docks(); backs(); record() }
     private fun picked() = chosenIn?.let { p -> pool(p).filter { it.path in chosen } }.orEmpty()
 
@@ -394,9 +435,10 @@ class MainActivity : Activity(), Pane.Host, Panes.Calls, Viewer.Calls, Side.Call
     private fun docks() {
         val p = panes ?: return; val bin = listOf(Dock.Do.BACK, Dock.Do.GONE); val all = listOf(Dock.Do.RENAME, Dock.Do.MOVE, Dock.Do.COPY, Dock.Do.SHARE, Dock.Do.MORE, Dock.Do.BIN)
         p.panes.forEach { q ->
-            val room = q.dock.room; val c = clip; if (naming?.p === q) return@forEach
+            val room = q.dock.room; val c = clip; q.carry = c?.what?.map { it.path }?.toSet(); if (naming?.p === q) return@forEach; if (q.inRoom) q.den.marks()
+            if (q.piling && c == null && (!q.inRoom || pile.isNotEmpty() || went != null)) { making(q); if (q.dock.room != room) q.requestLayout(); return@forEach }
             if (chosenIn === q) { val l = picked(); q.dock.choosing(if (l.isEmpty()) "Tap or slide" else "${l.size} selected", if (l.isEmpty()) "" else Words.size(l.sumOf { it.size }), if (q.path == Pane.BIN && q.seek == null) bin else all, { a -> l.isNotEmpty() && (a != Dock.Do.SHARE || l.any { !it.dir }) }, l.isNotEmpty() && pool(q).size == l.size) }
-            else if (c != null) { val here = q.real && q.seek == null; q.dock.holding("${if (c.copy) "Copy" else "Move"} ${Words.count(c.what.size, "item")}", if (here) "" else "open a folder", here) }
+            else if (c != null) { val open = q.real && q.seek == null; val same = open && !c.copy && c.what.all { it.path.substringBeforeLast('/') == q.path }; val inside = open && c.what.any { it.dir && (q.path == it.path || q.path.startsWith(it.path + "/")) }; q.dock.holding("${if (c.copy) "Copy" else "Move"} ${Words.count(c.what.size, "item")}", if (same) "already here" else if (inside) "not into itself" else if (open) "" else "open a folder", open && !same && !inside) }
             else q.dock.resting()
             if (q.dock.room != room) q.requestLayout()
         }; p.requestLayout()
@@ -438,15 +480,16 @@ class MainActivity : Activity(), Pane.Host, Panes.Calls, Viewer.Calls, Side.Call
     private fun job(words: String = "Putting back", f: () -> Hands.Done) { val w = Doing(words, 0, false); working.execute { val r = runCatching(f).getOrElse { Hands.Done(Hands.Did.MOVED, emptyList(), it.message ?: "That couldn't be done") }; runOnUiThread { w.done(); done(r) } } }
     /** Deletes for good, file by file, so it can be seen and stopped. What's left can still be put back. It goes to dust, and the leaf fills with the room it held. */
     private fun forget(paths: Set<String>?) {
-        val total = Phone.binned.filter { paths == null || it.file.path in paths }.sumOf { Phone.binWeights[it.id] ?: 0L }; val w = Doing(if (paths == null) "Emptying the bin" else "Deleting", total); val t0 = android.os.SystemClock.uptimeMillis(); val leaves = panes?.homes.orEmpty().map { it.start.leaf }; val before = Phone.free(); leaves.forEach { it.shown = before }; dust(paths)
+        val total = Phone.binned.filter { paths == null || it.file.path in paths }.sumOf { Phone.binWeights[it.id] ?: 0L }; val w = Doing(if (paths == null) "Emptying the bin" else "Deleting", total); val t0 = android.os.SystemClock.uptimeMillis(); val leaves = panes?.leaves.orEmpty().filterIsInstance<Filling>(); val before = Phone.free(); leaves.forEach { it.shown = before }; dust(paths)
         working.execute { val b = hands.binned().filter { paths == null || it.file.path in paths }; hands.forget(b, w); val cut = stopping; val back = if (cut) maxOf(0, Phone.free() - before) else total
-            runOnUiThread { w.done(); Phone.after(emptyList()); panes?.panes?.forEach { it.reload() }; host.postDelayed({ leaves.forEach { it.climb(before) } }, maxOf(0L, 900 - (android.os.SystemClock.uptimeMillis() - t0)).let { if (still) 0 else it }); say((if (back > 1000) "${Words.size(back)} given back" else if (cut) "Stopped" else "Gone for good") + if (cut && back > 1000) ", then stopped" else "") } }
+            runOnUiThread { w.done(); if (!cut && (paths == null || went?.steps?.any { it.second.path in paths } == true)) { went = null; docks() }; Phone.after(emptyList()); panes?.panes?.forEach { it.reload() }; host.postDelayed({ leaves.forEach { it.climb(before) } }, maxOf(0L, 900 - (android.os.SystemClock.uptimeMillis() - t0)).let { if (still) 0 else it }); say((if (back > 1000) "${Words.size(back)} given back" else if (cut) "Stopped" else "Gone for good") + if (cut && back > 1000) ", then stopped" else "") } }
     }
     private fun dust(paths: Set<String>?) {
         val p = panes ?: return; if (still) return; val o = IntArray(2); p.getLocationInWindow(o); val d = resources.displayMetrics.density
         fun at(v: View) = IntArray(2).let { v.getLocationInWindow(it); (it[0] - o[0]).toFloat() to (it[1] - o[1]).toFloat() }
-        val home = p.homes.firstOrNull(); val to = home?.let { h -> val (x, y) = at(h.start.leaf); val (a, b) = h.start.leaf.heart(); android.graphics.PointF(x + a, y + b) }; val cup = if (p.rw > 0 && p.rail.glass.visibility == View.VISIBLE) p.rail.glass else home?.start?.bin?.cup?.takeIf { it.isShown }
+        val home = p.homes.firstOrNull(); val to = p.leaves.firstOrNull()?.let { h -> val (x, y) = at(h); val (a, b) = (h as Filling).heart(); android.graphics.PointF(x + a, y + b) }; val cup = if (p.rw > 0 && p.rail.glass.visibility == View.VISIBLE) p.rail.glass else home?.start?.bin?.cup?.takeIf { it.isShown }
         val from = p.panes.firstOrNull { it.path == Pane.BIN && it.visibility == View.VISIBLE && it.seek == null }?.cells()?.filter { c -> paths == null || c.item?.path in paths }?.mapNotNull { c -> val (x, y) = at(c); c.item?.let { Reader.ready(it, (96 * d).toInt()) }?.let { b -> b to RectF(x, y + 9 * d, x + 52 * d, y + 61 * d) } }.orEmpty()
+            .ifEmpty { p.panes.firstOrNull { it.inRoom && it.visibility == View.VISIBLE }?.let { q -> went?.takeIf { w -> paths != null && w.steps.any { it.second.path in paths } }?.let { w -> val (x, y) = at(q.dock); val s = 40 * d; w.seen.mapIndexed { i, b -> val a = x + q.dock.width * (i + 1f) / (w.seen.size + 1); b to RectF(a - s / 2, y + 12 * d, a + s / 2, y + 12 * d + s) } } }.orEmpty() }
             .ifEmpty { cup?.let { v -> val (x, y) = at(v); val q = v.box; val g = q.width() / d; v.held.zip(Vessel.spots(g)).mapNotNull { (c, s) -> c.pic?.let { it to RectF(x + q.left + (s.first - g * .13f) * d, y + (s.second - g * .16f) * d, x + q.left + (s.first + g * .13f) * d, y + (s.second + g * .22f) * d) } } }.orEmpty() }
         if (from.isNotEmpty()) p.dust = Dust(from, to, d) {}
     }
@@ -455,20 +498,20 @@ class MainActivity : Activity(), Pane.Host, Panes.Calls, Viewer.Calls, Side.Call
     private fun ours(path: String) = File(path).let { it.parent == Reader.HOME.path && it.name in OWN }
 
     @Volatile private var stopping = false
-    private fun work(did: Hands.Did, what: List<Item>, into: String?, keepers: List<File>? = null) {
+    private fun work(did: Hands.Did, what: List<Item>, into: String?) {
         if (what.isEmpty()) return
         if (did != Hands.Did.COPIED) what.firstOrNull { ours(it.path) }?.let { say("${it.name} is one of the phone's own folders, so it stays where it is"); return }
         val files = what.map { File(it.path) }
-        val doing = when (did) { Hands.Did.COPIED -> "Copying"; Hands.Did.BINNED -> if (keepers != null) "Checking copies" else "Binning"; else -> "Moving" }; val name = if (what.size == 1) " ${what[0].name}" else ""
+        val doing = when (did) { Hands.Did.COPIED -> "Copying"; Hands.Did.BINNED -> "Binning"; else -> "Moving" }; val name = if (what.size == 1) " ${what[0].name}" else ""
         val watch = Doing(doing + name, what.sumOf { it.size })
         working.execute {
-            val r = runCatching { if (keepers != null) hands.binCopies(keepers.zip(files), watch) else when (did) { Hands.Did.COPIED -> hands.copy(files, File(into!!), watch); Hands.Did.BINNED -> hands.bin(files, watch); else -> hands.move(files, File(into!!), watch) } }.getOrElse { Hands.Done(did, emptyList(), it.message ?: "That couldn't be done") }
+            val r = runCatching { when (did) { Hands.Did.COPIED -> hands.copy(files, File(into!!), watch); Hands.Did.BINNED -> hands.bin(files, watch); else -> hands.move(files, File(into!!), watch) } }.getOrElse { Hands.Done(did, emptyList(), it.message ?: "That couldn't be done") }
             runOnUiThread { watch.done(); finished(r, into); }
         }
     }
 
     private fun finished(r: Hands.Done, into: String?) {
-        tellPhone(r); if (r.did != Hands.Did.COPIED && r.did != Hands.Did.ZIPPED) carryLooks(r.steps); Phone.after(r.steps)
+        tellPhone(r); if (r.did != Hands.Did.COPIED && r.did != Hands.Did.ZIPPED) { carryLooks(r.steps); Phone.drop(r.steps.map { it.first.path }.toSet()) }; Phone.after(r.steps)
         // A new name keeps its place in the viewer; what has left the folder leaves the viewer too
         viewer?.let { v -> r.steps.forEach { (f, to) -> v.list.firstOrNull { it.path == f.path }?.let { i -> if (r.did == Hands.Did.RENAMED) v.swap(i, i.copy(path = to.path, name = to.name)) else if (r.did != Hands.Did.COPIED && r.did != Hands.Did.ZIPPED) v.gone(i) } } }
         if (r.did != Hands.Did.COPIED && r.did != Hands.Did.ZIPPED) r.steps.map { it.first.path }.toSet().let { g -> panes?.panes?.forEach { it.without(g) } }
@@ -556,9 +599,8 @@ class MainActivity : Activity(), Pane.Host, Panes.Calls, Viewer.Calls, Side.Call
 
     /** The bin's and the copies' own button, at their head. */
     override fun headAct(p: Pane) {
-        if (p.atHome || p.path == Pane.BIN) empty() else if (Sets.isApps(p.path) && !Apps.known) allow()
+        if (p.atHome || p.path == Pane.BIN || p.inRoom) empty() else if (Sets.isApps(p.path) && !Apps.known) allow()
         else if (p.path == Sets.CACHE) { was = Phone.free(); @Suppress("DEPRECATION") runCatching { startActivityForResult(Intent(android.os.storage.StorageManager.ACTION_CLEAR_APP_CACHE), CACHE) }.onFailure { say("This phone doesn't let a file app clear it. Tap an app to clear its own") } }
-        else Phone.twins.flatMap { g -> g.drop(1).map { g[0] to it } }.let { l -> work(Hands.Did.BINNED, l.map { it.second.item() }, null, l.map { File(it.first.path) }) }
     }
     private var was = 0L
     @Deprecated("Android's own answer") override fun onActivityResult(ask: Int, answer: Int, i: Intent?) { @Suppress("DEPRECATION") super.onActivityResult(ask, answer, i); if (ask == CACHE && answer == RESULT_OK) { val back = maxOf(0L, Phone.free() - was); Phone.apps(); panes?.panes?.forEach { it.reload() }; say(if (back > 1_000_000) "${Words.size(back)} given back" else "Cleared. It was already nearly empty") } }
@@ -754,7 +796,7 @@ class MainActivity : Activity(), Pane.Host, Panes.Calls, Viewer.Calls, Side.Call
             runCatching {
                 fun box(v: View) = IntArray(2).let { v.getLocationInWindow(it); org.json.JSONArray(listOf(it[0], it[1], it[0] + v.width, it[1] + v.height)) }
                 val o = org.json.JSONObject().put("mode", p.mode.name).put("short", p.short).put("now", p.now).put("choosing", chosenIn != null).put("clip", clip != null).put("naming", naming != null).put("broad", p.broad).put("rail", p.rw).put("dark", Kit.dark).put("density", resources.displayMetrics.density.toDouble()).put("read", Phone.read).put("copies", Phone.twins.sumOf { it.size - 1 })
-                    .put("rotation", display?.rotation ?: 0).put("view", org.json.JSONArray(listOf(p.width, p.height))).put("sheet", sheet != null).put("chosen", chosen.size).put("note", note?.words ?: "").put("said", said)
+                    .put("rotation", display?.rotation ?: 0).put("view", org.json.JSONArray(listOf(p.width, p.height))).put("sheet", sheet != null).put("chosen", if (p.here.piling) pile.size else chosen.size).put("went", went?.steps?.size ?: 0).put("note", note?.words ?: "").put("said", said)
                     .put("viewer", viewer?.item?.name ?: "").put("acts", org.json.JSONObject().also { a -> fun look(v: View) { if (v.tag == "act" && v.width > 0 && !v.isLayoutRequested) a.put((v as android.widget.TextView).text.toString(), box(v)); if (v is android.view.ViewGroup) for (k in 0 until v.childCount) look(v.getChildAt(k)) }; low?.let(::look) }).put("job", strip != null).put("menu", p.panes.any { it.dock.mode == Dock.Mode.CHOOSE && !it.dock.called })
                 o.put("panes", org.json.JSONArray(p.panes.map { q -> val at = IntArray(2); q.getLocationInWindow(at); val b = q.listBox
                     val seen = if (q.atHome) emptyList() else q.cells().mapNotNull { c -> c.item?.name?.let { it to box(c) } }

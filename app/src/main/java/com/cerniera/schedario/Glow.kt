@@ -67,14 +67,20 @@ object Frond {
     fun heart(w: Float, h: Float, share: Float): Pair<Float, Float> { val wide = w > 560; val x = w * if (wide) .57f else .59f; return x to mid(x, w, h, wide) }
     private fun mid(x: Float, w: Float, h: Float, wide: Boolean) = h * (if (wide) .55f else .70f) + sin(x / w * 6.1f + .7f) * if (wide) 15f else 9f
 
-    fun draw(c: Canvas, w: Float, h: Float, share: Float, from: Float = 0f) {
-        val n = Kit.dark; val wide = w > 560; val big = 13 + 30 * minOf(1f, share.pow(.55f) * 1.7f); val a = maxOf(w * if (wide) .40f else .30f, minOf(from, w * .55f)); val b = w * if (wide) .745f else .88f; val cy = h * if (wide) .55f else .70f
+    /** [want]: how full it would be, drawn as an outline round it; 0 for none. [cap]: how far it may swell, where words stand over it. */
+    fun draw(c: Canvas, w: Float, h: Float, share: Float, from: Float = 0f, want: Float = 0f, cap: Float = 43f) {
+        val n = Kit.dark; val wide = w > 560; fun full(s: Float) = 13 + (cap - 13) * minOf(1f, s.pow(.55f) * 1.7f)
+        val big = full(share); val a = maxOf(w * if (wide) .40f else .30f, minOf(from, w * .55f)); val b = w * if (wide) .745f else .88f; val cy = h * if (wide) .55f else .70f
         fun mid(x: Float) = mid(x, w, h, wide)
         fun th(x: Float): Float { val u = (x - a) / (b - a); return if (u <= 0 || u >= 1) 0f else big * sin(PI1 * u.pow(.86f)).coerceAtLeast(0f).pow(.92f) }
         for (i in 0 until 7) {
             val s = (i - 3) * 8f; q.rewind(); var x = -6f
             while (x <= w + 6) { val inside = x > a && x < b; val e = minOf(1f, minOf(abs(x - a), abs(x - b)) / (w * .26f)); val y = if (inside) mid(x) + (if (i < 4) -1 else 1) * th(x) else mid(x) + s * e * e; if (x < -5) q.moveTo(x, y) else q.lineTo(x, y); x += 4 }
             p.fresh(); p.style = Paint.Style.STROKE; p.strokeWidth = if (i == 3) 1.4f else .8f; p.shader = LinearGradient(0f, 0f, w, 0f, intArrayOf(0x004FA074, if (n) 0x556CBF8C else 0x604F7A5A, if (n) 0xA0E3C68F.toInt() else 0x908A6A34.toInt(), 0x00E3C68F), floatArrayOf(0f, .25f, .8f, 1f), Shader.TileMode.CLAMP); c.drawPath(q, p)
+        }
+        if (want > share) {
+            val k = (full(want) + 3) / big; q.rewind(); var x = a; q.moveTo(a, mid(a)); while (x <= b) { q.lineTo(x, mid(x) - th(x) * k); x += 2 }; x = b; while (x >= a) { q.lineTo(x, mid(x) + th(x) * .94f * k); x -= 2 }; q.close()
+            p.fresh(); p.color = withAlpha(Tint.lime, if (n) .20f else .18f); p.setShadowLayer(20f, 0f, 0f, withAlpha(Tint.lime, if (n) .8f else .4f)); c.drawPath(q, p); p.clearShadowLayer(); p.style = Paint.Style.STROKE; p.strokeWidth = 1.5f; p.color = Tint.lime; c.drawPath(q, p)
         }
         q.rewind(); var x = a; q.moveTo(a, mid(a)); while (x <= b) { q.lineTo(x, mid(x) - th(x)); x += 2 }; x = b; while (x >= a) { q.lineTo(x, mid(x) + th(x) * .94f); x -= 2 }; q.close()
         p.fresh(); p.color = rgb(0x103524); p.setShadowLayer(22f, 0f, 0f, if (n) 0x553FAE74 else 0x44000000); c.drawPath(q, p); p.clearShadowLayer()

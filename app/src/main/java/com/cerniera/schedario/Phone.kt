@@ -21,9 +21,12 @@ object Phone {
     val binSize get() = binWeights.values.sum()
     /** The files by type, and what could go: as they are, or as they were last time until the phone has been read. */
     @Volatile var lots: Map<String, Lot> = emptyMap(); private set
-    /** What Clear out comes to, the bin, the cache and the unused apps with it. */
-    @Volatile private var piled = 0L
-    val worth get() = piled + binSize + Apps.cache + Apps.unused.sumOf { it.size }
+    /** What could go, each thing in one place: see [Sets.apart]. */
+    @Volatile var room: Map<String, List<Leaf>> = emptyMap(); private set
+    /** These have gone, and are seen to go before the phone has been read again. */
+    fun drop(gone: Set<String>) { room = room.mapValues { (_, l) -> l.filter { it.path !in gone } }.filterValues { it.isNotEmpty() } }
+    /** Under a twentieth of the phone is left. */
+    val tight get() = free().let { it > 0 && it < whole() / 20 }
     /** His own newest files, the newest first; and how many came in the last day, and what they weigh. */
     @Volatile var recent: List<Leaf> = emptyList(); private set
     @Volatile var fresh: Pair<Int, Long> = 0 to 0L; private set
@@ -77,7 +80,7 @@ object Phone {
         val l = Sets.of(s); val k = s.mostly; newest(s); snap = s; lots = l; runCatching { File(app.filesDir, "made").writeText(k.filter { (p, _) -> p.removePrefix(s.home).count { it == '/' } < 4 }.entries.joinToString("\n") { "${it.key}\t${it.value.name}" }) }; runCatching { File(app.filesDir, "lots").writeText(Sets.save(l)) }; runCatching { File(app.filesDir, "weights").writeText(s.totals.filter { (k, _) -> k.substringBeforeLast('/') == s.home }.map { (k, t) -> "$k\t${t.size}\t${t.files}\t${t.newest}" }.joinToString("\n")) }
         twins = twins.map { g -> g.filter { File(it.path).exists() } }.filter { it.size > 1 }; pile(); tell(); copies()
     }
-    private fun pile() { piled = Sets.worth(lots, twins.flatMap { it.drop(1) }) }
+    private fun pile() { room = Sets.apart(lots, twins) }
     private fun tell() = Reader.main.post { heard?.invoke() }
 
     /** A job was done: only what it touched is read again. */
@@ -109,7 +112,7 @@ object Phone {
     }
     private fun kept(g: List<Leaf>) = g.firstOrNull { it.path in rather }?.let { k -> listOf(k) + (g - k) } ?: g
     /** Keep this one of the set instead. */
-    fun prefer(path: String) { twins = twins.map { g -> if (g.any { it.path == path }) { rather -= g.map { it.path }.toSet(); rather += path; kept(g) } else g }; heard?.invoke() }
+    fun prefer(path: String) { twins = twins.map { g -> if (g.any { it.path == path }) { rather -= g.map { it.path }.toSet(); rather += path; kept(g) } else g }; pile(); heard?.invoke() }
 
     // ---- What the figures mean ------------------------------------------------------------------------------------
 

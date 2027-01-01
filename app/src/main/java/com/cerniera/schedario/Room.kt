@@ -82,7 +82,9 @@ class Room(ctx: Context, private val calls: Calls) : ViewGroup(ctx) {
 
     private val col = Column(ctx)
     private val roll = object : ScrollView(ctx) { init { isVerticalScrollBarEnabled = false; overScrollMode = OVER_SCROLL_NEVER; clipToPadding = false; isVerticalFadingEdgeEnabled = true; setFadingEdgeLength(ctx.px(16)); addView(col, LayoutParams(-1, -2)) }; override fun getBottomFadingEdgeStrength() = 0f }
-    init { listOf(leaf, back, title, waits, tip, none, noneSay, roll).forEach { addView(it) } }
+    /** The panels roll away under the head; the leaf's glow is free to spread. */
+    override fun drawChild(c: Canvas, v: View, t: Long): Boolean { if (v !== roll) return super.drawChild(c, v, t); val s = c.save(); c.clipRect(0, v.top, width, height); val r = super.drawChild(c, v, t); c.restoreToCount(s); return r }
+    init { clipChildren = false; listOf(leaf, back, title, waits, tip, none, noneSay, roll).forEach { addView(it) } }
 
     /** The panels, under their two headings. */
     private inner class Column(c: Context) : ViewGroup(c) {

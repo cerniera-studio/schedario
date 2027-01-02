@@ -39,6 +39,9 @@ class Pill(c: Context, words: String, private val icon: Ico? = null, private val
     enum class How { FOIL, GLASS, GOLD, PLAIN, /** On a folder's own material, whatever the light. */ OVER }
     private val d = resources.displayMetrics.density; private val p = Paint(); private val r = RectF()
     var words = words; set(v) { if (field != v) { field = v; contentDescription = v; requestLayout(); invalidate() } }
+    /** What it would give back, in the green that means space; left out where there's no room to say it whole. */
+    var gain = ""; set(v) { if (field != v) { field = v; stateDescription = if (v.isEmpty()) null else "${v.removePrefix("+")} easy to let go"; requestLayout(); invalidate() } }
+    private val more get() = if (gain.isEmpty()) 0f else context.ink(context.sp(size), 0, 500).measureText(gain) + 9 * d
     /** Lit a little, because now is when it's wanted. */
     var glow = false; set(v) { if (field != v) { field = v; invalidate() } }
     init { contentDescription = words; isClickable = true; isFocusable = true; setOnClickListener { tick(); tap() } }
@@ -46,7 +49,7 @@ class Pill(c: Context, words: String, private val icon: Ico? = null, private val
     override fun drawableStateChanged() { super.drawableStateChanged(); invalidate() }
     private val end get() = icon == Ico.GO || icon == Ico.DOWN
     private val side get() = when (how) { How.PLAIN, How.OVER -> 10f; else -> if (icon == null) 22f else 17f } * d
-    override fun onMeasure(w: Int, h: Int) { val need = (context.ink(context.sp(size), 0, 500).measureText(words) + 2 * side + if (icon != null) 28 * d else 0f).toInt().plus(1).coerceAtLeast(context.px(48)); setMeasuredDimension(resolveSize(need, w), maxOf(context.px(tall), (context.sp(size) * 1.9f).toInt())) }
+    override fun onMeasure(w: Int, h: Int) { val need = (context.ink(context.sp(size), 0, 500).measureText(words) + 2 * side + if (icon != null) 28 * d else 0f).toInt().plus(1).coerceAtLeast(context.px(48)).let { n -> val m = (n + more).toInt() + 1; if (gain.isNotEmpty() && (MeasureSpec.getMode(w) == MeasureSpec.UNSPECIFIED || m <= MeasureSpec.getSize(w))) m else n }; setMeasuredDimension(resolveSize(need, w), maxOf(context.px(tall), (context.sp(size) * 1.9f).toInt())) }
     override fun onDraw(c: Canvas) {
         val w = width.toFloat(); val h = height.toFloat(); r.set(0f, 0f, w, h); if (isPressed) c.scale(.97f, .97f, w / 2, h / 2)
         val ink = when (how) { How.FOIL -> { p.fresh(); val f = Tint.foil; p.shader = LinearGradient(0f, 0f, 0f, h, f[0], f[1], Shader.TileMode.CLAMP); if (glow) p.setShadowLayer(16 * d, 0f, 0f, withAlpha(0xFFFFD98A.toInt(), .9f)) else p.setShadowLayer(9 * d, 0f, 4 * d, 0x55000000); c.drawRoundRect(r, h / 2, h / 2, p); p.fresh(); p.style = Paint.Style.STROKE; p.strokeWidth = d; p.shader = LinearGradient(0f, 0f, 0f, h * .5f, 0x90FFFFFF.toInt(), 0, Shader.TileMode.CLAMP); c.drawRoundRect(d / 2, d / 2, w - d / 2, h - d / 2, h / 2, h / 2, p); Tint.onFoil }
@@ -57,6 +60,7 @@ class Pill(c: Context, words: String, private val icon: Ico? = null, private val
         val room = w - 2 * side - if (icon != null) 28 * d else 0f; val t = context.whole(words, size, room + 1, ink, 500); val tw = t.measureText(words); val all = tw + if (icon != null) 28 * d else 0f; var x = if (how == How.PLAIN || how == How.OVER) w - side - all else (w - all) / 2; val y = h / 2
         if (how == How.OVER) t.setShadowLayer(4 * d, 0f, d, 0xB0000000.toInt()) else if (glow && how == How.PLAIN) { p.fresh(); p.shader = RadialGradient(x + all / 2, y, all * .62f, withAlpha(Tint.champ, .26f), 0, Shader.TileMode.CLAMP); c.save(); c.scale(1f, .5f, 0f, y); c.drawCircle(x + all / 2, y, all * .62f, p); c.restore() }
         if (icon != null && !end) { Ico.draw(c, icon, x + 10 * d, y, 22 * d, if (how == How.FOIL) ink else if (how == How.GLASS) Tint.mute else Tint.champ, p); x += 28 * d }
+        if (gain.isNotEmpty() && x - side >= more - d) { val g = context.ink(context.sp(size), Tint.lime, 500); c.drawText(gain, x - more, y - (g.ascent() + g.descent()) / 2, g) }
         c.drawText(words, x, y - (t.ascent() + t.descent()) / 2, t); t.clearShadowLayer(); if (icon != null && end) Ico.draw(c, icon, x + tw + 15 * d, y + if (icon == Ico.DOWN) d else 0f, 19 * d, ink, p)
     }
 }
@@ -109,7 +113,7 @@ class Dock(ctx: Context, private val calls: Calls) : ViewGroup(ctx) {
             if (half >= 0) { z.fresh(); z.color = withAlpha(ink, .85f); val u = s / 24; val x = w / 2 + (if (half == 0) -7f else 1.6f) * u; c.drawRoundRect(x, y - 5 * u, x + 5.4f * u, y + 5 * u, 1.5f * u, 1.5f * u, z) }
             Ico.draw(c, a.icon, w / 2, y, s, ink, z)
             val show = if (spoken || named) 1f else k; if (show > .05f) { val t = context.whole(word, 13f, w - 2 * d, if (red) Tint.red else if (spoken) Tint.ink else if (named && k < .3f) Tint.mute else Tint.champ, 500, least = if (named) 12f else 10f); val word = if (named) android.text.TextUtils.ellipsize(word, t, w - 2 * d, android.text.TextUtils.TruncateAt.END).toString() else word; t.alpha = ((if (on) 1f else .34f) * show * 255).toInt(); c.drawText(word, (w - t.measureText(word)) / 2, h - 9 * d - t.descent(), t); t.alpha = 255 }
-            if (lit && !spoken) { z.fresh(); z.color = withAlpha(Tint.champ, 1 - k); z.setShadowLayer(8 * d, 0f, 0f, withAlpha(Tint.champ, .7f * (1 - k))); val q = 19 * d; c.drawRoundRect(w / 2 - q, h - 3 * d, w / 2 + q, h + 3 * d, 3 * d, 3 * d, z) }
+            if (lit && !spoken) { z.fresh(); z.color = withAlpha(Tint.champ, 1 - k); z.setShadowLayer(8 * d, 0f, 0f, withAlpha(Tint.champ, .7f * (1 - k))); val q = 19 * d; c.drawRoundRect(w / 2 - q, h - 2 * d, w / 2 + q, h + d, 1.5f * d, 1.5f * d, z) }
             if (isFocused) { z.fresh(); z.style = Paint.Style.STROKE; z.strokeWidth = 2 * d; z.color = Tint.champ; c.drawRoundRect(2 * d, 6 * d, w - 2 * d, h - 6 * d, 16 * d, 16 * d, z) }
         }
     }
@@ -140,7 +144,7 @@ class Dock(ctx: Context, private val calls: Calls) : ViewGroup(ctx) {
     private val foiled get() = Kit.dark
 
     init {
-        setWillNotDraw(false); clipChildren = false; isClickable = true; isMotionEventSplittingEnabled = false; elevation = 14 * d; outlineProvider = object : android.view.ViewOutlineProvider() { override fun getOutline(v: View, o: android.graphics.Outline) = o.setRoundRect(0, 0, v.width, v.height, 33 * d) }; count.clipChildren = false; naming.clipChildren = false; rest.forEach(::addView); addView(count); well.addView(field, LinearLayout.LayoutParams(0, -1, 1f)); well.addView(Knob(ctx, Ico.CLOSE, "Cancel the new name", false) { calls.did(Do.CANCEL) }, LinearLayout.LayoutParams(ctx.px(48), ctx.px(48))); naming.addView(well, LinearLayout.LayoutParams(0, ctx.px(50), 1f)); addView(naming); going.clipChildren = false; addView(going); rest.forEach { if (!it.there) it.visibility = GONE }
+        setWillNotDraw(false); clipChildren = false; isClickable = true; isMotionEventSplittingEnabled = false; elevation = 14 * d; outlineProvider = object : android.view.ViewOutlineProvider() { override fun getOutline(v: View, o: android.graphics.Outline) = { o.setRoundRect(0, 0, v.width, v.height, 33 * d); o.alpha = 0f } }; count.clipChildren = false; naming.clipChildren = false; rest.forEach(::addView); addView(count); well.addView(field, LinearLayout.LayoutParams(0, -1, 1f)); well.addView(Knob(ctx, Ico.CLOSE, "Cancel the new name", false) { calls.did(Do.CANCEL) }, LinearLayout.LayoutParams(ctx.px(48), ctx.px(48))); naming.addView(well, LinearLayout.LayoutParams(0, ctx.px(50), 1f)); addView(naming); going.clipChildren = false; addView(going); rest.forEach { if (!it.there) it.visibility = GONE }
     }
 
     fun dress() { listOf(big, field).forEach { it.setTextColor(Tint.ink) }; say.invalidate(); field.setHintTextColor(Tint.mute); field.highlightColor = withAlpha(Tint.champ, .4f); (rest + acts).forEach { it.invalidate() }; well.invalidate(); much.invalidate(); for (i in 0 until going.childCount) going.getChildAt(i).invalidate(); invalidate() }
@@ -210,13 +214,33 @@ class Dock(ctx: Context, private val calls: Calls) : ViewGroup(ctx) {
     private fun lean(x: Float, to: Float) { tx = x; ebb?.cancel(); if (to > 0 || still) set(to) else ebb = android.animation.ValueAnimator.ofFloat(live, 0f).setDuration(180).apply { addUpdateListener { set(it.animatedValue as Float) }; start() } }
     private fun set(k: Float) { live = k; for (v in row) { val u = (tx - (v.left + v.width / 2f)) / (54 * d); val a = k * exp(-u * u); if (abs(a - v.lean) > .004f) { v.lean = a; v.invalidate() } }; invalidate() }
 
+    /** How far the page goes on, either side: there the dock draws out into the line of light it is a swelling of. */
+    private var near = 0f; private var far = 0f
+    fun reach(a: Int, b: Int) { val x = minOf(a + 8 * d, 74 * d); val y = minOf(b + 8 * d, 74 * d); if (x != near || y != far) { near = x; far = y; cast = ""; invalidate() } }
+    private val body = Path(); private var cast = ""
+    /** Its outline: all of a rounded bar, so no key loses room; drawn out at the waist to a point either side; and risen a little under the thumb. */
+    private fun body(w: Float, h: Float): Path {
+        val k = "$w|$h|$live|${if (live > 0) tx else 0f}|$near|$far"; if (k == cast) return body; cast = k; body.rewind(); val q = 33 * d; val cy = h - slim / 2f; val a = 20 * d
+        fun side(y: Float): Float { val v = if (y < q) q - y else if (y > h - q) y - h + q else 0f; return q - kotlin.math.sqrt(maxOf(0f, q * q - v * v)) }
+        fun out(y: Float, by: Float): Float { val t = abs(y - cy) / a; return if (t >= 1f) 0f else (1 - kotlin.math.sqrt(t)).let { it * it } * (by + side(y)) }
+        // Closer together near the point, where it turns fastest
+        val ys = ArrayList<Float>(); var y = 0f; while (y < cy - a) { ys += y; y += 2.5f * d }; for (i in 12 downTo -12) { val u = i / 12f; ys += cy - a * u * abs(u) }; y = cy + a + 2.5f * d; while (y < h) { ys += y; y += 2.5f * d }; ys += h
+        body.moveTo(q, 0f); var x = q; while (x < w - q) { val u = (x - tx) / (40 * d); body.lineTo(x, -5.5f * d * live * exp(-u * u) * minOf(1f, minOf(x - q, w - q - x) / (26 * d))); x += 4 * d }; body.lineTo(w - q, 0f)
+        for (v in ys) if (v <= h) body.lineTo(w - side(v) + out(v, far), v); body.lineTo(q, h); for (v in ys.asReversed()) if (v <= h) body.lineTo(side(v) - out(v, near), v); body.close(); return body
+    }
+    private fun rim(w: Float, colour: Int? = null, fat: Float = 1.3f) {
+        val n = Kit.dark; val g = colour ?: if (n) 0xFFA9DCB4.toInt() else 0xFF4F7A5A.toInt(); val s = colour ?: if (n) 0xFFF6DEA6.toInt() else 0xFF8A6A34.toInt(); val a = -near; val all = w + near + far
+        // Its light gathers where he is: over the page that's lit, or under the thumb
+        val on = rest.firstOrNull { it.lit && it.there && it.visibility == VISIBLE }; val home = if (on != null) on.left + on.width / 2f else w / 2; val at = ((home + (tx - home) * live - a) / all).coerceIn(.12f, .88f); val calm = if (on == null && live < .1f) .62f else .95f
+        p.fresh(); p.style = Paint.Style.STROKE; p.strokeWidth = fat * d; p.strokeJoin = Paint.Join.ROUND
+        p.shader = LinearGradient(a, 0f, a + all, 0f, intArrayOf(withAlpha(g, 0f), withAlpha(g, if (n) .55f else .6f), withAlpha(s, calm), withAlpha(g, if (n) .55f else .6f), withAlpha(g, 0f)), floatArrayOf(0f, at * .45f, at, 1 - (1 - at) * .45f, 1f), Shader.TileMode.CLAMP); p.setShadowLayer((if (n) 7 else 3) * d, 0f, 0f, withAlpha(s, if (n) .5f else .25f))
+    }
     override fun onDraw(c: Canvas) {
-        val w = width.toFloat(); val h = height.toFloat(); val q = 33 * d; r.set(0f, 0f, w, h); glass(c, r, q, p, d); if (mode == Mode.ROOM && !called) { p.fresh(); p.style = Paint.Style.STROKE; p.strokeWidth = d; p.color = withAlpha(Tint.lime, .45f); c.drawRoundRect(d / 2, d / 2, w - d / 2, h - d / 2, q, q, p) }
-        if (live > .01f && !called) { c.save(); val f = Path().apply { addRoundRect(r, q, q, Path.Direction.CW) }; c.clipPath(f); p.fresh(); p.shader = RadialGradient(tx, h, 74 * d, withAlpha(Tint.champ, .38f * live), 0, Shader.TileMode.CLAMP); c.drawRect(r, p); c.restore() }
-        if (called) {
-            if (offered) { p.fresh(); p.color = withAlpha(Tint.red, .20f); c.drawRoundRect(r, q, q, p) }; p.fresh(); p.style = Paint.Style.STROKE; p.strokeWidth = (if (offered) 2f else 1.2f) * d; p.color = withAlpha(Tint.red, if (offered) 1f else .6f); c.drawRoundRect(d, d, w - d, h - d, q, q, p)
-            val s = if (offered) "Let go for the bin" else "Bin"; val t = context.whole(s, 16.5f, w - 80 * d, Tint.ink, 500); val tw = t.measureText(s) + 34 * d; val x = (w - tw) / 2; Ico.draw(c, Ico.BIN, x + 12 * d, h / 2, 26 * d, Tint.red, p); c.drawText(s, x + 34 * d, h / 2 - (t.ascent() + t.descent()) / 2, t)
-        }
+        val w = width.toFloat(); val h = height.toFloat(); val f = body(w, h); p.fresh(); p.color = Tint.glass; p.setShadowLayer(12 * d, 0f, 5 * d, if (Kit.dark) 0x99000000.toInt() else 0x55000000); c.drawPath(f, p); p.clearShadowLayer()
+        if (live > .01f && !called) { c.save(); c.clipPath(f); p.fresh(); p.shader = RadialGradient(tx, h, 74 * d, withAlpha(Tint.champ, .38f * live), 0, Shader.TileMode.CLAMP); c.drawRect(-near, -8 * d, w + far, h, p); c.restore() }
+        if (called && offered) { p.fresh(); p.color = withAlpha(Tint.red, .20f); c.drawPath(f, p) }
+        if (called) rim(w, withAlpha(Tint.red, 1f), if (offered) 2f else 1.3f) else if (mode == Mode.ROOM) rim(w, Tint.lime) else rim(w); c.drawPath(f, p)
+        if (called) { val s = if (offered) "Let go for the bin" else "Bin"; val t = context.whole(s, 16.5f, w - 80 * d, Tint.ink, 500); val tw = t.measureText(s) + 34 * d; val x = (w - tw) / 2; Ico.draw(c, Ico.BIN, x + 12 * d, h / 2, 26 * d, Tint.red, p); c.drawText(s, x + 34 * d, h / 2 - (t.ascent() + t.descent()) / 2, t) }
     }
 }
 
@@ -231,7 +255,8 @@ class Side(ctx: Context, private val calls: Calls) : ViewGroup(ctx) {
         override fun onDraw(c: Canvas) {
             val w = width.toFloat(); val h = height.toFloat(); val on = here == to; isSelected = on; r.set(d, d, w - d, h - d); if (to == Sets.ROOM && !on && Phone.tight) { z.fresh(); z.shader = RadialGradient(26 * d, h / 2, w * .62f, withAlpha(Tint.champ, .30f), 0, Shader.TileMode.CLAMP); c.drawRoundRect(r, h / 2, h / 2, z) }; if (on || isPressed) { z.fresh(); z.shader = LinearGradient(0f, 0f, w, 0f, withAlpha(Tint.champ, if (on) .34f else .16f), withAlpha(Tint.champ, .07f), Shader.TileMode.CLAMP); if (on) z.setShadowLayer(12 * d, 0f, 0f, withAlpha(Tint.champ, .22f)); c.drawRoundRect(r, h / 2, h / 2, z) }
             if (on || isFocused) { z.fresh(); z.style = Paint.Style.STROKE; z.strokeWidth = (if (isFocused) 2f else 1f) * d; z.color = withAlpha(Tint.champ, .6f); c.drawRoundRect(r, h / 2, h / 2, z) }
-            Ico.draw(c, icon, 26 * d, h / 2, 24 * d, Tint.ink, z); val t = context.whole(word, 16f, w - 66 * d, Tint.ink); c.drawText(word, 50 * d, h / 2 - (t.ascent() + t.descent()) / 2, t)
+            Ico.draw(c, icon, 26 * d, h / 2, 24 * d, Tint.ink, z); val t = context.whole(word, 16f, w - 66 * d, Tint.ink); val g = if (to == Sets.ROOM && Phone.easy > 0 && h >= context.sp(37f) + 6 * d) "+${Words.size(Phone.easy)}" else ""
+            if (g.isEmpty()) { stateDescription = null; c.drawText(word, 50 * d, h / 2 - (t.ascent() + t.descent()) / 2, t) } else { stateDescription = "${g.drop(1)} easy to let go"; val u = context.whole(g, 13f, w - 66 * d, Tint.lime, 500); val all = t.descent() - t.ascent() + u.descent() - u.ascent(); val y = (h - all) / 2 - t.ascent(); c.drawText(word, 50 * d, y, t); c.drawText(g, 50 * d, y + t.descent() - u.ascent(), u) }
         }
     }
     private val lines = listOf(Line(Pane.START, Ico.HOME, "Home"), Line(Sets.RECENT, Ico.CLOCK, "Recent"), Line(Reader.HOME.path, Ico.FOLDER, "Folders"), Line(Sets.ROOM, Ico.SPARK, "Make room"))

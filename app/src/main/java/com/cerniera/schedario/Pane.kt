@@ -320,7 +320,7 @@ val rest = g.drop(k); if (rest.isNotEmpty()) Guide.lines(rest.sumOf { it.items.s
     private val sorted get() = seek == null && !home && path != BIN && path != TWINS && !piling && !Sets.isApps(path) && path != Sets.RECENT && path != Sets.KEPT
 
     init {
-        clipChildren = true; empty.addView(emptyBig); empty.addView(emptySay); note.addView(noteSay); note.addView(noteAct, LinearLayout.LayoutParams(-2, -2).apply { topMargin = ctx.px(12) }); grid.adapter = adapter; listOf(roll, den, grid, empty, rail, hero, note, well, dock).forEach { addView(it) }; dress()
+        clipChildren = false; empty.addView(emptyBig); empty.addView(emptySay); note.addView(noteSay); note.addView(noteAct, LinearLayout.LayoutParams(-2, -2).apply { topMargin = ctx.px(12) }); grid.adapter = adapter; listOf(roll, den, grid, empty, rail, hero, note, well, dock).forEach { addView(it) }; dress()
         grid.setOnScrollListener(object : AbsListView.OnScrollListener { override fun onScrollStateChanged(v: AbsListView?, s: Int) {}; override fun onScroll(v: AbsListView?, a: Int, b: Int, c: Int) { if (this@Pane.width > 0) rolled() } })
     }
 
@@ -366,10 +366,14 @@ val rest = g.drop(k); if (rest.isNotEmpty()) Guide.lines(rest.sumOf { it.items.s
         val x = edge.left + dp(if (outer) 38 else 20); roll.put(0, edge.top); den.put(0, edge.top); grid.put(0, listTop); hero.put(0, 0); if (well.visibility == VISIBLE) well.put(x, hero.measuredHeight - (16 * hero.k * d).toInt()); if (note.visibility == VISIBLE) note.put(x, hero.measuredHeight - dp(6)); empty.put(x, listTop + dp(34)); rail.put(w - edge.right - rail.measuredWidth + dp(1), listTop + dp(10))
         // It grows upwards from where it stands
         dock.put(if (aside) edge.left + dp(if (outer) 26 else 12) else edge.left + (w - edge.left - edge.right - dock.measuredWidth) / 2, dockTop + dock.room - dock.measuredHeight)
+        // Beside the folders it stops short of them; elsewhere it runs to the page's own edge
+        dock.reach(dock.left, if (aside) dp(4) else w - dock.right)
         // Only when the room itself has changed: setting the list again asks for another layout
         val k = "${grid.width}|${grid.paddingLeft}|${grid.paddingRight}|${resources.configuration.fontScale}"; if (k != fitted) { fitted = k; post { fit() } } else post { rolled() }
     }
     private var fitted = ""
+    /** Everything keeps to its own place but the dock, which runs out into the page's line of light. */
+    override fun drawChild(c: Canvas, v: View, t: Long): Boolean { if (v === dock) return super.drawChild(c, v, t); val s = c.save(); c.clipRect(v.left, v.top, v.right, v.bottom); val r = super.drawChild(c, v, t); c.restoreToCount(s); return r }
 
     /** The dock steps back while something is carried and stands as the bin's mouth, and is itself again after. */
     var called = false; set(v) { if (field != v) { field = v; dock.called = v && path != BIN } }
@@ -395,7 +399,7 @@ val rest = g.drop(k); if (rest.isNotEmpty()) Guide.lines(rest.sumOf { it.items.s
     /** The folder that was tapped grows into the page, and its material becomes the head of it. */
     private class Flight(val s: Skin, val r: RectF, val deep: Float) { val t0 = SystemClock.uptimeMillis() }
     private var flight: Flight? = null; private val fp = Paint()
-    private fun fly(t: Home.Tile) { if (still) return; val a = IntArray(2); val b = IntArray(2); t.getLocationInWindow(a); getLocationInWindow(b); val x = (a[0] - b[0]).toFloat(); val y = (a[1] - b[1]).toFloat(); flight = Flight(t.s, RectF(x, y, x + t.width, y + t.deep * d), t.deep); invalidate() }
+    private fun fly(t: Home.Tile) { if (still) return; val a = IntArray(2); val b = IntArray(2); t.getLocationInWindow(a); getLocationInWindow(b); val x = (a[0] - b[0]).toFloat(); val y = (a[1] - b[1]).toFloat(); flight = Flight(t.s, RectF(x, y, x + t.width, y + t.height), t.height / d); invalidate() }
     override fun dispatchDraw(c: Canvas) {
         super.dispatchDraw(c); val f = flight ?: return; val u = (SystemClock.uptimeMillis() - f.t0) / 440f; if (u >= 1f) { flight = null; return }
         val k = Kit.ease.getInterpolation(u); val x = f.r.left * (1 - k) - width * .06f * k; val y = f.r.top * (1 - k) - 90 * d * k; val sx = 1 + (width * 1.12f / f.r.width() - 1) * k; val sy = 1 + (minOf(sx, 300 * d / f.r.height()) - 1) * k

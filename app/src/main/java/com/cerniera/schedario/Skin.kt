@@ -114,6 +114,10 @@ enum class Skin(val word: String, private val res: Int, s: String) {
     SCREENSHOTS("Screenshots", R.drawable.skin_screenshots, "M7.500 4h9q1.500 0 1.500 1.500v13q0 1.500-1.500 1.500h-9Q6 20 6 18.500v-13Q6 4 7.500 4zM9.500 8.500V7h2M14.500 15.500V17h-2"),
     SYSTEM("System", R.drawable.skin_system, "M4.500 7q0-2.500 2.500-2.500h10q2.500 0 2.500 2.500v10q0 2.500-2.500 2.500H7Q4.500 19.500 4.500 17zM8.500 9.500l2.500 2.500-2.500 2.500M13 15h3");
     val path: Path by lazy { Trace.of(s) }
+    /** The light this material gives: the same on its folder as in the wave, so one explains the other. */
+    val lit get() = when (this) { PHOTOS, SCREENSHOTS -> 0xFFBEDE80.toInt(); FILMS -> 0xFFF6CA68.toInt(); MUSIC -> 0xFFFFB068.toInt(); DOCUMENTS, ARCHIVES -> 0xFFF0DCB4.toInt(); DOWNLOADS -> 0xFF8AD2E4.toInt(); APPS -> 0xFFBFA4E6.toInt(); SYSTEM -> 0xFFCED4D2.toInt() }
+    /** The same material in deep shade, for words to stand on. */
+    val dusk get() = com.cerniera.kit.blendOpaque(0xFF050A08.toInt(), lit, .10f)
 
     companion object {
         private val held = EnumMap<Skin, Bitmap>(Skin::class.java); private lateinit var from: Resources
@@ -177,7 +181,7 @@ object Folder {
      * In dp, at the canvas's own corner. [id]: whose cut it is; none for the six of Home, which are the material's
      * own best view. [inner]: words will stand on it, from [words] down. [lx], [ly]: where the light is, -1 to 1, as the phone is tilted.
      */
-    fun draw(c: Canvas, w: Float, h: Float, s: Skin, id: String?, k: Float = 0f, inner: Boolean = false, now: Boolean = false, lx: Float = 0f, ly: Float = 0f, shine: Float = 0f, mark: Boolean = true, shadow: Boolean = true, words: Float = h * .60f) {
+    fun draw(c: Canvas, w: Float, h: Float, s: Skin, id: String?, k: Float = 0f, inner: Boolean = false, now: Boolean = false, lx: Float = 0f, ly: Float = 0f, shine: Float = 0f, mark: Boolean = true, shadow: Boolean = true, words: Float = h * .60f, melt: Boolean = false) {
         val f = kept(w, h, k, 0f); p.reset(); p.isAntiAlias = true
         if (shadow) { p.color = 0xFF0A0F0C.toInt(); if (k > .02f) p.setShadowLayer(17f, 0f, 0f, withAlpha(0xFFFFD98A.toInt(), .75f * k)) else p.setShadowLayer(11f, 0f, 5f, if (Kit.dark) 0xA0000000.toInt() else 0x66000000); c.drawPath(f, p); p.clearShadowLayer() }
         val skin = hide(s, id, w, h); p.shader = skin; p.isFilterBitmap = true; if (id != null) p.colorFilter = Cut.of(id, s).shade; c.drawPath(f, p); p.colorFilter = null
@@ -189,7 +193,9 @@ object Folder {
             val band = LinearGradient(x - b, y - b * .55f, x + b, y + b * .55f, intArrayOf(0, withAlpha(0xFFFFF1D2.toInt(), .34f * a), withAlpha(-1, .95f * a), withAlpha(0xFFFFF1D2.toInt(), .34f * a), 0), floatArrayOf(0f, .30f, .5f, .70f, 1f), Shader.TileMode.CLAMP)
             p.blendMode = BlendMode.PLUS; p.shader = ComposeShader(skin, band, BlendMode.MODULATE); c.drawPath(f, p); p.blendMode = null
         }
-        if (inner) wash(LinearGradient(0f, h * .3f, 0f, h, intArrayOf(0x00050A08, 0xA0050A08.toInt(), 0xD8050A08.toInt()), floatArrayOf(0f, .55f, 1f), Shader.TileMode.CLAMP))
+        // On Home the material melts into its own dusk, and the words stand on that (Mechack, 2 Jan 2027: a folder is one finished thing, not a picture over a caption)
+        if (melt) { val g = s.dusk; val u = words / h; wash(LinearGradient(0f, 0f, 0f, h, intArrayOf(withAlpha(g, 0f), withAlpha(g, 0f), withAlpha(g, .74f), withAlpha(g, .93f), withAlpha(g, .96f)), floatArrayOf(0f, (u - .26f).coerceAtLeast(0f), (u + .01f).coerceAtMost(.9f), (u + .16f).coerceAtMost(.95f), 1f), Shader.TileMode.CLAMP)) }
+        else if (inner) wash(LinearGradient(0f, h * .3f, 0f, h, intArrayOf(0x00050A08, 0xA0050A08.toInt(), 0xD8050A08.toInt()), floatArrayOf(0f, .55f, 1f), Shader.TileMode.CLAMP))
         else if (mark) wash(RadialGradient(w / 2, h * .56f, w * .34f, 0x68050A08, 0x00050A08, Shader.TileMode.CLAMP))
         if (k > 0f) { c.save(); c.clipPath(f); p.shader = null; p.style = Paint.Style.STROKE; p.strokeWidth = 1.3f; p.color = withAlpha(0xFFFFE8B4.toInt(), .55f * k); c.drawPath(kept(w, h, 0f, 0f), p); p.style = Paint.Style.FILL; p.color = withAlpha(0xFFFFD276.toInt(), .07f * k); c.drawPath(f, p); c.restore() }
         val e = kept(w, h, k, .8f); p.style = Paint.Style.STROKE; p.strokeWidth = 1.4f

@@ -37,6 +37,7 @@ object Sky {
     /** Where the bright edges run, for a page [w] by [h] with a rail [r] wide, or none. */
     fun lines(w: Float, h: Float, r: Float): Pair<FloatArray, FloatArray> {
         val a = if (r > 0) floatArrayOf(r + 34, -20f, r - 6, h * .16f, r + 22, h * .27f, r + 16, h * .40f, r + 10, h * .54f, r - 44, h * .60f, r - 34, h * .74f, r - 24, h * .90f, r + 40, h - 6, w * .62f, h + 26)
+            else if (w < h * .70f) floatArrayOf(-20f, h * .52f, w * .05f, h * .60f, w * .010f, h * .68f, w * .020f, h * .78f, w * .028f, h * .865f, w * .015f, h * .915f, w * .16f, h * .948f, w * .42f, h * .998f, w * .84f, h * .985f, w + 30, h * .90f)
             else floatArrayOf(-20f, h * .60f, w * .12f, h * .70f, w * .02f, h * .86f, w * .34f, h * .95f, w * .6f, h * 1.03f, w * .8f, h * .98f, w + 30, h * .86f)
         val x = if (r > 0) r + w * .34f else w * .52f; return a to floatArrayOf(x, -24f, x + w * .12f, h * .10f, w * .90f, h * .05f, w + 30, h * .19f)
     }
@@ -157,6 +158,8 @@ class Ribbon(val w: Float, private val m: List<Sets.Swell>, private val l: Float
 
     /** One light runs the whole line, as Fold Motion's do: a single head, the line behind it left glowing, then at rest. [u] past 1.55 is over. */
     private val q = Paint(); private val s = Path()
+    /** Where its head is, across. */
+    fun head(u: Float): Float { val e = u.coerceIn(0f, 1f); val k = if (e < .5f) 2 * e * e else 1 - (2 - 2 * e) * (2 - 2 * e) / 2; return line[(k * (line.size / 2 - 1)).toInt() * 2] }
     fun sweep(c: Canvas, u: Float) {
         if (u <= 0 || u > 1.55f) return; val m = line.size / 2; val e = minOf(1f, u); val k = if (e < .5f) 2 * e * e else 1 - (2 - 2 * e) * (2 - 2 * e) / 2; val at = (k * (m - 1)).toInt(); val fade = if (u > 1) maxOf(0f, 1 - (u - 1) / .55f) else 1f
         fun seg(a: Int, colour: Int, wide: Float, glow: Float) { if (at - a < 2) return; q.fresh(); q.style = Paint.Style.STROKE; q.strokeCap = Paint.Cap.ROUND; q.strokeJoin = Paint.Join.ROUND; q.strokeWidth = wide; q.color = colour; if (glow > 0) q.setShadowLayer(glow, 0f, 0f, 0xFFFFDF9A.toInt()); c.drawPath(strand(a, at + 1, s), q) }

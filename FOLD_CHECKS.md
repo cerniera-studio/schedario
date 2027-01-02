@@ -4,20 +4,20 @@ Things the emulator can't show, checked by hand on the Galaxy Z Fold 8 Ultra. Of
 
 ## Home
 
-- [ ] Tilting the phone moves the light across the six folders smoothly, and it comes back to rest when the phone is still
-- [ ] The light runs along the wave of months once when Home opens, without a stutter
-- [ ] Home fits the cover without rolling; the leaf, folders, wave and bin are sharp on both screens
-- [ ] A folder tapped grows into its page, and Back returns to where it was opened from
+- [x] Tilting the phone moves the light across the six folders smoothly, and it comes back to rest when the phone is still
+- [x] The light runs along the wave of months once when Home opens, without a stutter
+- [x] Home fits the cover without rolling; the leaf, folders, wave and bin are sharp on both screens
+- [x] A folder tapped grows into its page, and Back returns to where it was opened from
 
 ## Dock and rail
 
-- [ ] The dock leans to the thumb, and sliding along it and letting go does what's under the finger
+- [x] The dock leans to the thumb, and sliding along it and letting go does what's under the finger
 - [x] Main screen: the third mark opens both panels, meeting at the crease, both ways round; pressed again, one panel and the rail
 - [x] Folding and unfolding keeps the folder in hand and an open picture
 
 ## Choosing and renaming
 
-- [ ] Select, then sliding across a page of photographs, takes them all without missing any; it rolls on at the foot
+- [x] Select, then sliding across a page of photographs, takes them all without missing any; it rolls on at the foot
 - [x] Folders open out to a lit square when chosen
 - [x] Renaming several shows each new name as it's typed; Preview, Rename, then Undo gives every name back
 - [x] Move, walk to another folder, Put here
@@ -29,10 +29,10 @@ Things the emulator can't show, checked by hand on the Galaxy Z Fold 8 Ultra. Of
 
 ## Making room (1 Jan 2027)
 
-- [ ] Make room, from the rail on the main screen and from Home on the cover: tapping files, the green outline grows round the leaf and says what you'd gain
-- [ ] Sliding across a panel's files takes them all, and doesn't swipe to the other panel; holding one opens it
-- [ ] Move to the bin, then Undo; then again, and Free it now: dust rises into the leaf and the figure climbs
-- [ ] Main screen: the dock's first key goes back to the last folder, both ways round
+- [x] Make room, from the rail on the main screen and from Home on the cover: tapping files, the green outline grows round the leaf and says what you'd gain
+- [x] Sliding across a panel's files takes them all, and doesn't swipe to the other panel; holding one opens it
+- [x] Move to the bin, then Undo; then again, and Free it now: dust rises into the leaf and the figure climbs
+- [x] Main screen: the dock's first key goes back to the last folder, both ways round
 
 ## Viewer
 

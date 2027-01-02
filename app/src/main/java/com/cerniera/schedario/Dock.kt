@@ -113,7 +113,6 @@ class Dock(ctx: Context, private val calls: Calls) : ViewGroup(ctx) {
             if (half >= 0) { z.fresh(); z.color = withAlpha(ink, .85f); val u = s / 24; val x = w / 2 + (if (half == 0) -7f else 1.6f) * u; c.drawRoundRect(x, y - 5 * u, x + 5.4f * u, y + 5 * u, 1.5f * u, 1.5f * u, z) }
             Ico.draw(c, a.icon, w / 2, y, s, ink, z)
             val show = if (spoken || named) 1f else k; if (show > .05f) { val t = context.whole(word, 13f, w - 2 * d, if (red) Tint.red else if (spoken) Tint.ink else if (named && k < .3f) Tint.mute else Tint.champ, 500, least = if (named) 12f else 10f); val word = if (named) android.text.TextUtils.ellipsize(word, t, w - 2 * d, android.text.TextUtils.TruncateAt.END).toString() else word; t.alpha = ((if (on) 1f else .34f) * show * 255).toInt(); c.drawText(word, (w - t.measureText(word)) / 2, h - 9 * d - t.descent(), t); t.alpha = 255 }
-            if (lit && !spoken) { z.fresh(); z.color = withAlpha(Tint.champ, 1 - k); z.setShadowLayer(8 * d, 0f, 0f, withAlpha(Tint.champ, .7f * (1 - k))); val q = 19 * d; c.drawRoundRect(w / 2 - q, h - 2 * d, w / 2 + q, h + d, 1.5f * d, 1.5f * d, z) }
             if (isFocused) { z.fresh(); z.style = Paint.Style.STROKE; z.strokeWidth = 2 * d; z.color = Tint.champ; c.drawRoundRect(2 * d, 6 * d, w - 2 * d, h - 6 * d, 16 * d, 16 * d, z) }
         }
     }
@@ -185,12 +184,14 @@ class Dock(ctx: Context, private val calls: Calls) : ViewGroup(ctx) {
     var called = false; set(v) { if (field != v) { field = v; (rest + acts + listOf(count, naming, going)).forEach { it.animate().alpha(if (v) 0f else 1f).setDuration(if (still) 0 else 140).start() }; invalidate() } }
     var offered = false; set(v) { if (field != v) { field = v; if (v) tick(); invalidate() } }
 
+    /** The keys stand clear of the curve at either end, as far as each can still be 48 dp wide. */
+    private fun pad(w: Int) = ((w - maxOf(rest.count { it.there }, acts.size) * context.px(48)) / 2).coerceIn(context.px(4), context.px(11))
     override fun onMeasure(ws: Int, hs: Int) {
         val w = MeasureSpec.getSize(ws); setMeasuredDimension(w, (slim + (deep - slim) * grown).toInt()); fun View.at(a: Int, b: Int) = measure(MeasureSpec.makeMeasureSpec(a, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(b, MeasureSpec.EXACTLY))
-        val inner = w - context.px(8); val n = rest.count { it.there }; val named = rest.any { it.there && it.a == Do.LAST }; val k = if (named && inner / (n + .35) >= context.px(48)) 1.35 else 1.0; val one = inner / (n + if (named) k - 1 else 0.0); rest.forEach { it.at(if (it.there) (one * if (it.a == Do.LAST) k else 1.0).toInt() else 0, slim) }; if (acts.isNotEmpty()) acts.forEach { it.at(inner / acts.size, slim) }; count.at(w, deep - slim); naming.at(w, slim); going.at(w, slim)
+        val n = rest.count { it.there }; val inner = w - 2 * pad(w); val named = rest.any { it.there && it.a == Do.LAST }; val k = if (named && inner / (n + .35) >= context.px(48)) 1.35 else 1.0; val one = inner / (n + if (named) k - 1 else 0.0); rest.forEach { it.at(if (it.there) (one * if (it.a == Do.LAST) k else 1.0).toInt() else 0, slim) }; if (acts.isNotEmpty()) acts.forEach { it.at(inner / acts.size, slim) }; count.at(w, deep - slim); naming.at(w, slim); going.at(w, slim)
     }
     override fun onLayout(ch: Boolean, l: Int, t: Int, rr: Int, b: Int) {
-        val h = b - t; val x0 = context.px(4); fun row(k: List<Key>) { var x = x0; k.forEach { v -> v.layout(x, h - slim, x + v.measuredWidth, h); x += v.measuredWidth } }
+        val h = b - t; val x0 = pad(rr - l); fun row(k: List<Key>) { var x = x0; k.forEach { v -> v.layout(x, h - slim, x + v.measuredWidth, h); x += v.measuredWidth } }
         row(rest); row(acts); count.layout(0, 0, rr - l, count.measuredHeight); naming.layout(0, h - slim, rr - l, h); going.layout(0, h - slim, rr - l, h)
     }
 
@@ -218,15 +219,19 @@ class Dock(ctx: Context, private val calls: Calls) : ViewGroup(ctx) {
     private var near = 0f; private var far = 0f
     fun reach(a: Int, b: Int) { val x = minOf(a + 8 * d, 74 * d); val y = minOf(b + 8 * d, 74 * d); if (x != near || y != far) { near = x; far = y; cast = ""; invalidate() } }
     private val body = Path(); private var cast = ""
-    /** Its outline: all of a rounded bar, so no key loses room; drawn out at the waist to a point either side; and risen a little under the thumb. */
+    /** Its outline: a swell, as the leaf is, that eases at either end into the line it came from; risen a little under the thumb. Grown, its upper corners fill out to hold the line of words. */
     private fun body(w: Float, h: Float): Path {
-        val k = "$w|$h|$live|${if (live > 0) tx else 0f}|$near|$far"; if (k == cast) return body; cast = k; body.rewind(); val q = 33 * d; val cy = h - slim / 2f; val a = 20 * d
-        fun side(y: Float): Float { val v = if (y < q) q - y else if (y > h - q) y - h + q else 0f; return q - kotlin.math.sqrt(maxOf(0f, q * q - v * v)) }
-        fun out(y: Float, by: Float): Float { val t = abs(y - cy) / a; return if (t >= 1f) 0f else (1 - kotlin.math.sqrt(t)).let { it * it } * (by + side(y)) }
-        // Closer together near the point, where it turns fastest
-        val ys = ArrayList<Float>(); var y = 0f; while (y < cy - a) { ys += y; y += 2.5f * d }; for (i in 12 downTo -12) { val u = i / 12f; ys += cy - a * u * abs(u) }; y = cy + a + 2.5f * d; while (y < h) { ys += y; y += 2.5f * d }; ys += h
-        body.moveTo(q, 0f); var x = q; while (x < w - q) { val u = (x - tx) / (40 * d); body.lineTo(x, -5.5f * d * live * exp(-u * u) * minOf(1f, minOf(x - q, w - q - x) / (26 * d))); x += 4 * d }; body.lineTo(w - q, 0f)
-        for (v in ys) if (v <= h) body.lineTo(w - side(v) + out(v, far), v); body.lineTo(q, h); for (v in ys.asReversed()) if (v <= h) body.lineTo(side(v) - out(v, near), v); body.close(); return body
+        val k = "$w|$h|$live|${if (live > 0) tx else 0f}|$near|$far"; if (k == cast) return body; cast = k; body.rewind(); val q = 38 * d; val cy = h - slim / 2f; val g = ((h - slim) / maxOf(1f, (deep - slim).toFloat())).coerceIn(0f, 1f); fun mix(a: Float, b: Float) = a + (b - a) * g
+        // One S from the top edge to the point, halved, so that grown the two halves can become a corner and a side
+        fun s(x: Float, y: Float) = x to y; fun half(a: Pair<Float, Float>, b: Pair<Float, Float>) = (a.first + b.first) / 2 to (a.second + b.second) / 2
+        class End(far: Float) { val a = s(-q, 0f); val b = s(-3 * d, 0f); val c = s(-2 * d + far * .05f, cy); val e = s(far, cy); val ab = half(a, b); val bc = half(b, c); val ce = half(c, e); val abc = half(ab, bc); val bce = half(bc, ce); val m = half(abc, bce) }
+        val r = End(far); val l = End(near); val u = 33 * d
+        body.moveTo(q, 0f); var x = q; while (x < w - q) { val z = (x - tx) / (40 * d); body.lineTo(x, -5.5f * d * live * exp(-z * z) * minOf(1f, minOf(x - q, w - q - x) / (26 * d))); x += 4 * d }; body.lineTo(w - q, 0f)
+        r.run { body.cubicTo(w + mix(ab.first, -u * .5f), mix(ab.second, 0f), w + mix(abc.first, 0f), mix(abc.second, u * .5f), w + mix(m.first, 0f), mix(m.second, u)); body.cubicTo(w + mix(bce.first, 0f), mix(bce.second, cy - 8 * d), w + mix(ce.first, 5 * d), mix(ce.second, cy), w + e.first, cy)
+            body.cubicTo(w + c.first, cy, w + b.first, h, w - q, h) }
+        body.lineTo(q, h); l.run { body.cubicTo(-b.first, h, -c.first, cy, -e.first, cy)
+            body.cubicTo(-mix(ce.first, 5 * d), mix(ce.second, cy), -mix(bce.first, 0f), mix(bce.second, cy - 8 * d), -mix(m.first, 0f), mix(m.second, u)); body.cubicTo(-mix(abc.first, 0f), mix(abc.second, u * .5f), -mix(ab.first, -u * .5f), mix(ab.second, 0f), q, 0f) }
+        body.close(); return body
     }
     private fun rim(w: Float, colour: Int? = null, fat: Float = 1.3f) {
         val n = Kit.dark; val g = colour ?: if (n) 0xFFA9DCB4.toInt() else 0xFF4F7A5A.toInt(); val s = colour ?: if (n) 0xFFF6DEA6.toInt() else 0xFF8A6A34.toInt(); val a = -near; val all = w + near + far
@@ -240,6 +245,8 @@ class Dock(ctx: Context, private val calls: Calls) : ViewGroup(ctx) {
         if (live > .01f && !called) { c.save(); c.clipPath(f); p.fresh(); p.shader = RadialGradient(tx, h, 74 * d, withAlpha(Tint.champ, .38f * live), 0, Shader.TileMode.CLAMP); c.drawRect(-near, -8 * d, w + far, h, p); c.restore() }
         if (called && offered) { p.fresh(); p.color = withAlpha(Tint.red, .20f); c.drawPath(f, p) }
         if (called) rim(w, withAlpha(Tint.red, 1f), if (offered) 2f else 1.3f) else if (mode == Mode.ROOM) rim(w, Tint.lime) else rim(w); c.drawPath(f, p)
+        // Under what's lit the rim itself is gold, along its own curve
+        if (!called && (mode == Mode.REST || mode == Mode.HOLD)) rest.forEach { k -> if (k.lit && k.there && k.visibility == VISIBLE) { val x = k.left + k.width / 2f; val e = 27 * d; c.save(); c.clipRect(x - e, h - slim / 2f, x + e, h + 12 * d); p.fresh(); p.style = Paint.Style.STROKE; p.strokeWidth = 3 * d; p.shader = LinearGradient(x - e, 0f, x + e, 0f, intArrayOf(withAlpha(Tint.champ, 0f), Tint.champ, Tint.champ, withAlpha(Tint.champ, 0f)), floatArrayOf(0f, .25f, .75f, 1f), Shader.TileMode.CLAMP); p.setShadowLayer(7 * d, 0f, 0f, withAlpha(Tint.champ, .6f)); c.drawPath(f, p); c.restore() } }
         if (called) { val s = if (offered) "Let go for the bin" else "Bin"; val t = context.whole(s, 16.5f, w - 80 * d, Tint.ink, 500); val tw = t.measureText(s) + 34 * d; val x = (w - tw) / 2; Ico.draw(c, Ico.BIN, x + 12 * d, h / 2, 26 * d, Tint.red, p); c.drawText(s, x + 34 * d, h / 2 - (t.ascent() + t.descent()) / 2, t) }
     }
 }

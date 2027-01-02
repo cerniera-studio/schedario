@@ -157,7 +157,7 @@ object Folder {
 
     /** A swell where the tab would be, a dip, a second, lower swell. */
     fun shape(w: Float, h: Float, k: Float, o: Float, out: Path = Path()): Path = out.apply {
-        rewind(); val q = 1 - k; val r = minOf(26f, w * .17f); fun y(v: Float) = o + h * v * q
+        rewind(); val q = 1 - k; val r = minOf(26f, w * .17f); /* A tall folder's tab is no deeper than a square one's */ val t = minOf(h, w * .9f); fun y(v: Float) = o + t * v * q
         val b = h - o
         moveTo(o, y(.16f) + r); cubicTo(o, y(.03f) + r * .34f, o + w * .045f, y(0f), o + w * .19f, y(0f)); cubicTo(w * .40f, y(0f), w * .42f, y(.135f), w * .62f, y(.135f)); cubicTo(w * .76f, y(.135f), w * .76f, y(.075f), w - o - w * .13f, y(.085f)); cubicTo(w - o - w * .03f, y(.095f), w - o, y(.14f) + r * .3f, w - o, y(.18f) + r)
         lineTo(w - o, b - r); quadTo(w - o, b, w - o - r, b); lineTo(o + r, b); quadTo(o, b, o, b - r); close()

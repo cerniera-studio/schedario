@@ -71,7 +71,7 @@ class Home(ctx: Context, private val calls: Calls) : ViewGroup(ctx) {
         init { isClickable = true; isFocusable = true; setOnClickListener { tick(); calls.go(to, this) } }
         override fun getAccessibilityClassName(): CharSequence = "android.widget.Button"
         override fun drawableStateChanged() { super.drawableStateChanged(); val t = if (isPressed) 1f else 0f; anim?.cancel(); if (still) { press = t; invalidate() } else anim = android.animation.ValueAnimator.ofFloat(press, t).setDuration(if (isPressed) 90 else 260).apply { addUpdateListener { press = it.animatedValue as Float; invalidate() }; start() } }
-        fun words() = (context.sp(16.5f) * 1.25f + context.sp(14f) * 1.3f + (if (two) context.sp(13f) * 1.3f else 0f) + 18 * d).toInt()
+        fun words() = (context.sp(16.5f) * 1.25f + context.sp(14f) * 1.3f + (if (two) context.sp(13f) * 1.3f else 0f) + 22 * d).toInt()
         override fun onMeasure(w: Int, h: Int) = setMeasuredDimension(MeasureSpec.getSize(w), (deep * d).toInt() + words())
         override fun onDraw(c: Canvas) {
             val w = width.toFloat(); val h = height.toFloat(); c.save(); val k = 1 - .035f * press; c.scale(k, k, w / 2, h / 2); c.save(); c.scale(d, d); val t = tilt; val at = IntArray(2); getLocationInWindow(at); val far = ((at[0] + w / 2) / resources.displayMetrics.widthPixels - .5f) * .7f + (at[1] / d - 420) / 1400f
@@ -79,7 +79,7 @@ class Home(ctx: Context, private val calls: Calls) : ViewGroup(ctx) {
             // Name; then what it weighs, with its share at the far edge; then how many. The share is a line of the material's own light along the foot
             val x = 13 * d; val e = w - 12 * d; val room = e - x; var y = deep * d; val soft = 0xFFD2D0C4.toInt()
             val n = context.whole(s.word, 16.5f, room, 0xFFF6F1E6.toInt(), 500); y -= n.ascent(); c.drawText(s.word, x, y, n)
-            val r = context.whole(part, 14f, room * .5f, s.lit, 500); val rw = if (part.isEmpty()) 0f else r.measureText(part) + 6 * d; val q = context.whole(a, 14f, room - rw, soft); y += n.descent() - q.ascent(); c.drawText(a, x, y, q); if (part.isNotEmpty()) c.drawText(part, e - r.measureText(part), y, r)
+            var z = 14f; var q = context.whole(a, z, room, soft); var r = context.ink(context.sp(z), s.lit, 500); while (part.isNotEmpty() && z > 10f && q.measureText(a) + r.measureText(part) + 6 * d > room) { z -= .5f; q = context.ink(context.sp(z), soft); r = context.ink(context.sp(z), s.lit, 500) }; y += n.descent() - q.ascent(); c.drawText(a, x, y, q); if (part.isNotEmpty()) c.drawText(part, e - r.measureText(part), y, r)
             if (two) { val o = context.whole(b, 13f, room, soft); y += q.descent() - o.ascent(); c.drawText(b, x, y, o) }
             val by = h - 9.5f * d; p.fresh(); p.strokeCap = Paint.Cap.ROUND; p.strokeWidth = 2.2f * d; p.color = 0x26FFFFFF; c.drawLine(x + d, by, e - d, by, p)
             if (share > 0f) { p.color = s.lit; p.setShadowLayer(5 * d, 0f, 0f, withAlpha(s.lit, .7f)); c.drawLine(x + d, by, x + d + (e - x - 2 * d) * share.coerceIn(.012f, 1f), by, p); p.clearShadowLayer() }
@@ -150,14 +150,14 @@ class Home(ctx: Context, private val calls: Calls) : ViewGroup(ctx) {
             val q = r ?: return; val o = Ribbon.PAD * d; val b = still0.b
             if (b != null) { p.fresh(); p.isFilterBitmap = true; val all = RectF(-o, -o, width + o, Ribbon.HIGH * d + o)
                 // Under a finger the rest of the wave falls back; each month meets the next at a waist, so the join isn't seen
-                if (out > 0f && at in q.spans.indices) { p.alpha = (255 * (1 - .62f * out)).toInt(); c.drawBitmap(b, null, all, p); p.alpha = 255; c.save(); c.clipRect(q.spans[at].first * d, -o, q.spans[at].second * d, Ribbon.HIGH * d + o); c.drawBitmap(b, null, all, p); c.restore() } else c.drawBitmap(b, null, all, p) }
+                if (out > 0f && at in q.spans.indices) { p.alpha = (255 * (1 - .62f * out)).toInt(); c.drawBitmap(b, null, all, p); p.alpha = 255; val g = (q.spans[at].second - q.spans[at].first) * d * .34f; val l = q.spans[at].first * d - g; val e = q.spans[at].second * d + g; val s = c.saveLayerAlpha(l, -o, e, Ribbon.HIGH * d + o, (255 * out).toInt()); c.drawBitmap(b, null, all, p); p.fresh(); p.blendMode = android.graphics.BlendMode.DST_IN; p.shader = LinearGradient(l, 0f, e, 0f, intArrayOf(0, -1, -1, 0), floatArrayOf(0f, .36f, .64f, 1f), Shader.TileMode.CLAMP); c.drawRect(l, -o, e, Ribbon.HIGH * d + o, p); p.blendMode = null; c.restoreToCount(s) } else c.drawBitmap(b, null, all, p) }
             var beam = -999f; if (b != null && due && Phone.read && !still) { val t = android.os.SystemClock.uptimeMillis(); if (began == 0L) began = t + 260; val u = (t - began) / 1500f; if (u > 1.55f) { due = false; began = 0L } else { c.save(); c.scale(d, d); q.sweep(c, u); beam = if (u in 0f..1.1f) q.head(u) * d else -999f; c.restore(); postInvalidateOnAnimation() } }
             val ground = if (Kit.dark) 0xFF050907.toInt() else 0xFFEAE4D7.toInt()
             // The page's own line of light comes down through the first of the words; it dims behind them
             if (!rail && q.spans.size > 1) { val x = q.spans[0].second * d; val y = (Ribbon.HIGH * d + height) / 2f; c.save(); c.translate(x, y); c.scale(1f, .36f); p.fresh(); val g = if (Kit.dark) 0xFF06100B.toInt() else 0xFFE6E2D4.toInt(); p.shader = android.graphics.RadialGradient(0f, 0f, x * 1.25f, intArrayOf(g, withAlpha(g, .92f), withAlpha(g, 0f)), floatArrayOf(0f, .5f, 1f), Shader.TileMode.CLAMP); c.drawCircle(0f, 0f, x * 1.25f, p); c.restore() }
             wave.forEachIndexed { i, s ->
                 val (a, e) = q.spans.getOrNull(i) ?: return@forEachIndexed; val x = (a + e) / 2 * d; val room = (e - a) * d - 4 * d
-                if (keys[i].isPressed || keys[i].isFocused || i == at) { p.fresh(); p.shader = android.graphics.RadialGradient(x, Ribbon.HIGH * d / 2, 46 * d, withAlpha(q.lit(i), .42f), withAlpha(q.lit(i), 0f), Shader.TileMode.CLAMP); c.drawCircle(x, Ribbon.HIGH * d / 2, 46 * d, p) }
+                if (keys[i].isPressed || keys[i].isFocused ) { p.fresh(); p.shader = android.graphics.RadialGradient(x, Ribbon.HIGH * d / 2, 46 * d, withAlpha(q.lit(i), .42f), withAlpha(q.lit(i), 0f), Shader.TileMode.CLAMP); c.drawCircle(x, Ribbon.HIGH * d / 2, 46 * d, p) }
                 // As the light passes a month it lights its name: the one belongs to the other
                 val near1 = if (beam < -900) 0f else ((x - beam) / (34 * d)).let { kotlin.math.exp(-it * it) }; val back = if (at < 0) 1f else if (i == at) 1f else 1 - .6f * out
                 if (!titled && at >= 0 && out > .5f) return@forEachIndexed

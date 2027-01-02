@@ -182,14 +182,15 @@ object Hollow {
     fun ink(k: Kind) = when (k) { Kind.IMAGE -> rgb(0x6FBE83); Kind.VIDEO -> rgb(0xE2C896); Kind.AUDIO -> rgb(0xD48C4A); Kind.PDF, Kind.TEXT, Kind.SHEET -> rgb(0xCEB892); Kind.APP -> rgb(0xA68CCE); Kind.ZIP, Kind.FOLDER -> rgb(0xBE9668); else -> rgb(0x969FA3) }
     /** How far it sinks, 0 to 1, for this share of the room it could give back. Never so little that one file can't be seen in it. */
     fun depth(share: Float) = if (share <= 0f) 0f else .34f + .66f * share.coerceAtMost(1f).pow(.5f)
-    private fun top(w: Float, low: Boolean) = w * if (low) .40f else .34f
+    /** Its rim. It sits just over its name when empty, and gives upwards as well as down as it fills, so the two stay together. */
+    private fun top(w: Float, s: Float, low: Boolean) = w * if (low) .64f - .30f * s else .60f - .36f * s
     private fun deep(w: Float, s: Float) = w * (.055f + .47f * s)
     private fun y(x: Float, w: Float, y0: Float, a: Float): Float { val u = (x - w / 2) / (w * .49f); return y0 + a * maxOf(0f, 1 - u * u).pow(1.45f) }
     private fun run(w: Float, y0: Float, a: Float) { f.rewind(); var x = w * .01f; f.moveTo(x, y(x, w, y0, a)); while (x < w * .99f) { x += 1.5f; f.lineTo(minOf(x, w * .99f), y(minOf(x, w * .99f), w, y0, a)) } }
 
     /** [s]: how far it has sunk. [inks]: what's in it, lightest first. [over]: something is being held above it. */
     fun draw(c: Canvas, w: Float, s: Float, inks: List<Int>, n: Boolean, low: Boolean, over: Boolean = false, ink: Int = Tint.ink) {
-        val y0 = top(w, low); val a = deep(w, s); val cx = w / 2; val k = (s / .34f).coerceIn(0f, 1f); val c0 = inks.ifEmpty { listOf(rgb(0x7FD39A)) }; fun line(k: Int, al: Float) = withAlpha(k, al)
+        val y0 = top(w, s, low); val a = deep(w, s); val cx = w / 2; val k = (s / .34f).coerceIn(0f, 1f); val c0 = inks.ifEmpty { listOf(rgb(0x7FD39A)) }; fun line(k: Int, al: Float) = withAlpha(k, al)
         if (k > .02f) {
             run(w, y0, a); f.close(); mix.clear(); mix += line(c0[0], 0f); c0.forEachIndexed { i, t -> mix += line(t, k * (.20f + (if (n) .60f else .64f) * if (c0.size > 1) i / (c0.size - 1f) else 1f)) }; val at = FloatArray(mix.size) { if (it == 0) 0f else if (c0.size == 1) 1f else .26f + .74f * (it - 1) / (c0.size - 1f) }
             p.fresh(); p.shader = LinearGradient(0f, y0, 0f, y0 + a, mix.toIntArray(), at, Shader.TileMode.CLAMP); c.drawPath(f, p)
@@ -204,7 +205,7 @@ object Hollow {
     }
     /** What lies in it, in [n] upright slices, to be blown to dust: each a picture of its part, and where that part is, in dp. */
     fun slices(w: Float, s: Float, inks: List<Int>, low: Boolean, n: Int = 5): List<Pair<Bitmap, RectF>> {
-        if (s <= 0f || inks.isEmpty()) return emptyList(); val y0 = top(w, low); val a = deep(w, s); val one = w * .84f / n
+        if (s <= 0f || inks.isEmpty()) return emptyList(); val y0 = top(w, s, low); val a = deep(w, s); val one = w * .84f / n
         return List(n) { i -> val x = w * .08f + i * one; val b = Bitmap.createBitmap(28, 28, Bitmap.Config.ARGB_8888); val c = Canvas(b); c.scale(28 / one, 28 / a); c.translate(-x, -y0); run(w, y0, a); f.close(); p.fresh(); p.shader = if (inks.size == 1) null else LinearGradient(0f, y0 + a * .2f, 0f, y0 + a, inks.toIntArray(), null, Shader.TileMode.CLAMP); p.color = inks[0]; c.drawPath(f, p); b to RectF(x, y0, x + one, y0 + a) }
     }
 }

@@ -268,24 +268,25 @@ class Basin(c: Context, private val small: Boolean = false, tap: () -> Unit) : V
     override fun getAccessibilityClassName(): CharSequence = "android.widget.Button"
     override fun drawableStateChanged() { super.drawableStateChanged(); invalidate() }
     /** Where the basin is, in the view; dust rises from it. */
-    private val box get() = width.toFloat().let { w -> val g = minOf(w, 116 * d); RectF((w - g) / 2, 0f, (w + g) / 2, g) }
+    private val box get() = width.toFloat().let { w -> val g = minOf(w, 116 * d); RectF((w - g) / 2, -g * TRIM, (w + g) / 2, g * (1 - TRIM)) }
     private val under get() = Phone.binned.let { if (it.isEmpty()) "Empty" else "${Words.size(Phone.binSize)}, ${Words.count(it.size, "item")}" }
     fun tell() {
         val by = HashMap<Int, Long>(); Phone.binned.forEach { val k = Hollow.ink(if (it.file.isDirectory) Kind.FOLDER else Kind.of(it.file.name)); by[k] = (by[k] ?: 0L) + maxOf(1L, Phone.binWeights[it.id] ?: 0L) }
         // Emptied, it keeps its colours while it rises, so they drain rather than vanish
         if (by.isNotEmpty()) inks = by.entries.sortedBy { it.value }.takeLast(4).map { it.key }; val n = Phone.binSize; to = if (by.isEmpty()) 0f else Hollow.depth((n.toDouble() / maxOf(1L, n + Phone.free())).toFloat()); if (!small) contentDescription = "Recycle Bin, $under"; settle()
     }
+    private companion object { /** The square it's drawn in has room to spare above and below. */ const val TRIM = .10f }
     private fun settle() {
         val go = if (offered) minOf(1f, to + .16f) else to; if (sag < 0f || still || !isShown) { anim?.cancel(); sag = go; invalidate(); return }; if (abs(go - sag) < .002f) { invalidate(); return }
         val from = sag; anim?.cancel(); anim = android.animation.ValueAnimator.ofFloat(0f, 1f).setDuration(if (offered) 240 else 760).apply { interpolator = android.view.animation.OvershootInterpolator(if (offered) 0f else 1.5f); addUpdateListener { sag = (from + (go - from) * (it.animatedValue as Float)).coerceIn(0f, 1.06f); invalidate() }; start() }
     }
     /** What lies in it now, as pieces to be blown to dust, in the view's own measure. */
     fun pieces(): List<Pair<android.graphics.Bitmap, RectF>> = if (Phone.binned.isEmpty() && to <= 0f) emptyList() else box.let { b -> Hollow.slices(b.width() / d, maxOf(0f, sag), inks, !small).map { (i, r) -> i to RectF(b.left + r.left * d, b.top + r.top * d, b.left + r.right * d, b.top + r.bottom * d) } }
-    override fun onMeasure(w: Int, h: Int) { val a = MeasureSpec.getSize(w); setMeasuredDimension(a, if (small) a else (minOf(a.toFloat(), 116 * d) + context.sp(20f) * 1.1f + context.sp(13.5f) * 1.5f + 4 * d).toInt()) }
+    override fun onMeasure(w: Int, h: Int) { val a = MeasureSpec.getSize(w); setMeasuredDimension(a, if (small) a else (minOf(a.toFloat(), 116 * d) * (1 - TRIM * 1.6f) + context.sp(20f) * 1.1f + context.sp(13.5f) * 1.5f + 4 * d).toInt()) }
     override fun onDraw(c: Canvas) {
         val q = if (small) RectF(0f, 0f, width.toFloat(), width.toFloat()) else box
         if (isPressed || isFocused) { p.fresh(); p.shader = RadialGradient(q.centerX(), q.centerY(), q.width() * .6f, withAlpha(Tint.champ, .34f), 0, Shader.TileMode.CLAMP); c.drawCircle(q.centerX(), q.centerY(), q.width() * .6f, p) }
         c.save(); c.translate(q.left, q.top); c.scale(d, d); Hollow.draw(c, q.width() / d, maxOf(0f, sag), inks, Kit.dark, !small, offered); c.restore(); if (small) return
-        val a = context.whole("Recycle Bin", 20f, width - 4 * d, Tint.ink, display = true); var y = q.bottom - a.ascent(); c.drawText("Recycle Bin", (width - a.measureText("Recycle Bin")) / 2, y, a); val t = context.whole(under, 13.5f, width - 4 * d, Tint.mute); y += a.descent() - t.ascent() + 2 * d; c.drawText(under, (width - t.measureText(under)) / 2, y, t)
+        val a = context.whole("Recycle Bin", 20f, width - 4 * d, Tint.ink, display = true); var y = q.bottom - q.width() * TRIM * .6f - a.ascent(); c.drawText("Recycle Bin", (width - a.measureText("Recycle Bin")) / 2, y, a); val t = context.whole(under, 13.5f, width - 4 * d, Tint.mute); y += a.descent() - t.ascent() + 2 * d; c.drawText(under, (width - t.measureText(under)) / 2, y, t)
     }
 }

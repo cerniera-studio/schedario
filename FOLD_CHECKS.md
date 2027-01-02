@@ -21,11 +21,16 @@ Things the emulator can't show, checked by hand on the Galaxy Z Fold 8 Ultra. Of
 - [x] Folders open out to a lit square when chosen
 - [x] Renaming several shows each new name as it's typed; Preview, Rename, then Undo gives every name back
 - [x] Move, walk to another folder, Put here
-- [x] Held and moved, a file is carried; the dock, and the glass on the rail, take it as the bin
+- [x] Held and moved, a file is carried; the dock, and the bin on the rail, take it
 
 ## The bin
 
 - [x] Emptying it from Home, the files turn to dust and drift into the leaf, and the free figure climbs
+
+## Quieter folders and the new bin (2 Jan 2027)
+
+- [ ] Home and Folders: each kind is still told apart at a glance, and the light still runs across them as the phone tilts
+- [ ] The bin sinks as files go into it, dips as one is carried over it, and springs back level when emptied
 
 ## Making room (1 Jan 2027)
 

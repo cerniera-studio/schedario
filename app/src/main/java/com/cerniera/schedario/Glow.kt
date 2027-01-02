@@ -171,28 +171,40 @@ class Ribbon(val w: Float, private val m: List<Sets.Swell>, private val l: Float
     }
 }
 
-/** The bin: a real glass, with what was thrown away standing in it. A square of [w] dp. */
-object Vessel {
-    class Card(val i: Item, val pic: Bitmap?)
-    fun spots(w: Float) = List(4) { i -> val r = w * .38f * .62f; Triple(w / 2 + (i - 1.5f) * r * .5f, w * .27f + w * .63f * .34f - w * .02f + floatArrayOf(4f, -9f, 0f, -4f)[i] + 16, floatArrayOf(-.22f, .10f, -.06f, .24f)[i]) }
+/**
+ * The bin: a hollow in a line of light, as deep as what lies in it is heavy, and coloured by it. The leaf swells with
+ * what is free; this sinks with what is waiting to go (Mechack, 2 Jan 2027: the glass was too much an object, not enough
+ * of the family). Empty, the line is all but level. In a square of [w] dp.
+ */
+object Hollow {
+    private val p = Paint(); private val f = Path(); private val mix = ArrayList<Int>()
+    /** What a thing's weight is made of, in light. */
+    fun ink(k: Kind) = when (k) { Kind.IMAGE -> rgb(0x6FBE83); Kind.VIDEO -> rgb(0xE2C896); Kind.AUDIO -> rgb(0xD48C4A); Kind.PDF, Kind.TEXT, Kind.SHEET -> rgb(0xCEB892); Kind.APP -> rgb(0xA68CCE); Kind.ZIP, Kind.FOLDER -> rgb(0xBE9668); else -> rgb(0x969FA3) }
+    /** How far it sinks, 0 to 1, for this share of the room it could give back. Never so little that one file can't be seen in it. */
+    fun depth(share: Float) = if (share <= 0f) 0f else .34f + .66f * share.coerceAtMost(1f).pow(.5f)
+    private fun top(w: Float, low: Boolean) = w * if (low) .40f else .34f
+    private fun deep(w: Float, s: Float) = w * (.055f + .47f * s)
+    private fun y(x: Float, w: Float, y0: Float, a: Float): Float { val u = (x - w / 2) / (w * .49f); return y0 + a * maxOf(0f, 1 - u * u).pow(1.45f) }
+    private fun run(w: Float, y0: Float, a: Float) { f.rewind(); var x = w * .01f; f.moveTo(x, y(x, w, y0, a)); while (x < w * .99f) { x += 1.5f; f.lineTo(minOf(x, w * .99f), y(minOf(x, w * .99f), w, y0, a)) } }
 
-    private fun cup(cx: Float, r: Float, rb: Float, yt: Float, yb: Float, ry: Float) = Path().apply {
-        moveTo(cx - r, yt); cubicTo(cx - r * .98f, yt + (yb - yt) * .6f, cx - rb * 1.06f, yb - ry, cx - rb, yb - ry * .6f); cubicTo(cx - rb * .8f, yb + ry * .7f, cx + rb * .8f, yb + ry * .7f, cx + rb, yb - ry * .6f); cubicTo(cx + rb * 1.06f, yb - ry, cx + r * .98f, yt + (yb - yt) * .6f, cx + r, yt)
-        arcTo(RectF(cx - r, yt - r * .20f, cx + r, yt + r * .20f), 0f, -180f, false); close()
-    }
-    fun paint(c: Canvas, w: Float, cards: List<Card>, n: Boolean) {
-        val h = w; val p = Paint(); val cx = w / 2; val r = w * .38f; val yt = h * .27f; val yb = h * .90f; val rb = r * .74f; val z = w / 112
-        c.save(); c.translate(cx, yb); c.scale(1f, .28f); p.shader = RadialGradient(0f, 0f, r * 1.35f, if (n) 0x70F6CF82 else 0x408A6A34, 0, Shader.TileMode.CLAMP); c.drawCircle(0f, 0f, r * 1.35f, p); c.restore()
-        val out = cup(cx, r, rb, yt, yb, 9 * z); p.fresh(); p.shader = LinearGradient(cx - r, 0f, cx + r, 0f, if (n) intArrayOf(0x38CFE9E2, 0x401A2A26, 0x300B1512, 0x40E9DCB6) else intArrayOf(0xA0FFFFFF.toInt(), 0x50FFFFFF, 0x40FFFFFF, 0xA0E9DCB6.toInt()), floatArrayOf(0f, .16f, .6f, 1f), Shader.TileMode.CLAMP); c.drawPath(out, p)
-        val r2 = r * .62f; val t2 = yt + (yb - yt) * .34f; val b2 = yb - 7 * z; val src = Rect()
-        cards.take(4).zip(spots(w)).forEach { (k, q) ->
-            c.save(); c.translate(q.first, q.second); c.rotate(q.third * 57.3f); val s = w * .13f; val at = RectF(-s, -s * 1.3f, s, s * 1.9f); p.fresh(); p.color = rgb(0x222222); p.setShadowLayer(6f, 0f, 1f, 0x99000000.toInt()); c.drawRoundRect(at, 4f, 4f, p); p.clearShadowLayer()
-            c.clipPath(Path().apply { addRoundRect(at, 4f, 4f, Path.Direction.CW) }); Thing.draw(c, k.i, k.pic, at, src, p); p.fresh(); p.color = 0x55FFFFFF; c.drawRect(-s, -s * 1.3f, s, -s * 1.3f + 1, p); c.restore()
+    /** [s]: how far it has sunk. [inks]: what's in it, lightest first. [over]: something is being held above it. */
+    fun draw(c: Canvas, w: Float, s: Float, inks: List<Int>, n: Boolean, low: Boolean, over: Boolean = false, ink: Int = Tint.ink) {
+        val y0 = top(w, low); val a = deep(w, s); val cx = w / 2; val k = (s / .34f).coerceIn(0f, 1f); val c0 = inks.ifEmpty { listOf(rgb(0x7FD39A)) }; fun line(k: Int, al: Float) = withAlpha(k, al)
+        if (k > .02f) {
+            run(w, y0, a); f.close(); mix.clear(); mix += line(c0[0], 0f); c0.forEachIndexed { i, t -> mix += line(t, k * (.20f + (if (n) .60f else .64f) * if (c0.size > 1) i / (c0.size - 1f) else 1f)) }; val at = FloatArray(mix.size) { if (it == 0) 0f else if (c0.size == 1) 1f else .26f + .74f * (it - 1) / (c0.size - 1f) }
+            p.fresh(); p.shader = LinearGradient(0f, y0, 0f, y0 + a, mix.toIntArray(), at, Shader.TileMode.CLAMP); c.drawPath(f, p)
+            p.shader = RadialGradient(cx, y0 + a, a * 1.15f, line(0xFFFFF0CD.toInt(), .40f * k), line(0xFFFFF0CD.toInt(), 0f), Shader.TileMode.CLAMP); c.drawPath(f, p)
         }
-        val inn = cup(cx, r2, r2 * .92f, t2 + 10 * z, b2, 6 * z); p.fresh(); p.shader = LinearGradient(0f, t2, 0f, b2, if (n) intArrayOf(0x4A8FD0CF, 0x664F9A9C, 0xA0E7CF92.toInt()) else intArrayOf(0x507FB0AE, 0x706FA3A2, 0xA0C79A4E.toInt()), floatArrayOf(0f, .55f, 1f), Shader.TileMode.CLAMP); c.drawPath(inn, p)
-        p.shader = LinearGradient(cx - r2, 0f, cx + r2, 0f, intArrayOf(0x66FFFFFF, 0x08FFFFFF, 0, 0x44FFFFFF), floatArrayOf(0f, .2f, .8f, 1f), Shader.TileMode.CLAMP); c.drawPath(inn, p); p.fresh(); p.style = Paint.Style.STROKE; p.strokeWidth = 1.1f; p.color = 0xA0E9F6F0.toInt(); c.drawPath(inn, p)
-        p.strokeWidth = 1.3f; p.shader = LinearGradient(cx - r, yt, cx + r, yb, if (n) intArrayOf(0xD0FFFFFF.toInt(), 0x40FFFFFF, rgb(0xFFE3A8)) else intArrayOf(rgb(0x7A7466), 0x807A7466.toInt(), rgb(0xA97C3A)), null, Shader.TileMode.CLAMP); c.drawPath(out, p); p.shader = null; p.color = if (n) 0xB8FFFFFF.toInt() else rgb(0x7A7466); c.drawOval(cx - r, yt - r * .2f, cx + r, yt + r * .2f, p)
-        for ((x, a) in listOf(-.80f to .6f, .84f to .3f)) { p.fresh(); p.style = Paint.Style.STROKE; p.strokeCap = Paint.Cap.ROUND; p.strokeWidth = 2.6f * z; p.color = withAlpha(-1, a); c.drawPath(Path().apply { moveTo(cx + r * x, yt + 14 * z); quadTo(cx + r * x * .97f, yt + (yb - yt) * .55f, cx + r * x * .84f, yb - 17 * z) }, p) }
-        p.fresh(); p.style = Paint.Style.STROKE; p.strokeWidth = 2f * z; p.color = rgb(if (n) 0xFFDF9D else 0xA97C3A); p.setShadowLayer(10f, 0f, 0f, 0xFFFFD98A.toInt()); c.drawArc(cx - rb * .98f, yb - 3 * z - 6 * z, cx + rb * .98f, yb + 3 * z, 8.6f, 162.8f, false, p)
+        // The same ribs the leaf has
+        val rib = if (n) rgb(0xEBF0DC) else rgb(0x3C4632); val side = if (over) Tint.red else if (n) rgb(0xBEE8BA) else rgb(0x46784F); val foot = if (over) Tint.red else if (n) rgb(0xFFE8B8) else rgb(0x966C2C)
+        for (q in floatArrayOf(.18f, .38f, .58f, .79f)) { run(w, y0, a * q); p.fresh(); p.style = Paint.Style.STROKE; p.strokeWidth = .8f; p.shader = LinearGradient(w * .06f, 0f, w * .94f, 0f, intArrayOf(line(rib, 0f), line(rib, .08f + .20f * s), line(rib, 0f)), null, Shader.TileMode.CLAMP); c.drawPath(f, p) }
+        run(w, y0, a); p.fresh(); p.style = Paint.Style.STROKE; p.strokeWidth = 1.7f; p.strokeCap = Paint.Cap.ROUND; p.shader = LinearGradient(0f, 0f, w, 0f, intArrayOf(line(side, 0f), line(side, .6f), foot, line(side, .6f), line(side, 0f)), floatArrayOf(0f, .18f, .5f, .82f, 1f), Shader.TileMode.CLAMP)
+        p.setShadowLayer(if (n) 12f else 6f, 0f, 0f, if (over) withAlpha(Tint.red, .8f) else if (n) 0xC0FFDC9A.toInt() else 0x70C79A4E); c.drawPath(f, p); p.clearShadowLayer(); c.drawPath(f, p)
+        val z = w * .235f; val iy = y0 + a - z * .5f - w * (.065f + .05f * s); if (n && k > .3f) Ico.draw(c, Ico.BIN.path, cx, iy + 1f, z, 0x90000000.toInt(), p, 2.6f); Ico.draw(c, Ico.BIN.path, cx, iy, z, ink, p, 1.7f)
+    }
+    /** What lies in it, in [n] upright slices, to be blown to dust: each a picture of its part, and where that part is, in dp. */
+    fun slices(w: Float, s: Float, inks: List<Int>, low: Boolean, n: Int = 5): List<Pair<Bitmap, RectF>> {
+        if (s <= 0f || inks.isEmpty()) return emptyList(); val y0 = top(w, low); val a = deep(w, s); val one = w * .84f / n
+        return List(n) { i -> val x = w * .08f + i * one; val b = Bitmap.createBitmap(28, 28, Bitmap.Config.ARGB_8888); val c = Canvas(b); c.scale(28 / one, 28 / a); c.translate(-x, -y0); run(w, y0, a); f.close(); p.fresh(); p.shader = if (inks.size == 1) null else LinearGradient(0f, y0 + a * .2f, 0f, y0 + a, inks.toIntArray(), null, Shader.TileMode.CLAMP); p.color = inks[0]; c.drawPath(f, p); b to RectF(x, y0, x + one, y0 + a) }
     }
 }

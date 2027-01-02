@@ -21,7 +21,7 @@ private fun Paint.fresh() { reset(); isAntiAlias = true }
 /**
  * The first page (Mechack, 31 Dec 2026, from the design he approved: "Yes!!! This is what I'm talking about"): a
  * greeting and what's new, free space as a leaf, six folders in their own materials, when the phone filled up
- * as one ribbon of light, and the bin as a glass. Everything on it is live: it is drawn from the phone's own files.
+ * as one ribbon of light, and the bin as a hollow that sinks with what's in it. Everything on it is live: it is drawn from the phone's own files.
  */
 class Home(ctx: Context, private val calls: Calls) : ViewGroup(ctx) {
     interface Calls { fun go(to: String, from: View?); fun find(); fun settings(); fun empty() }
@@ -127,12 +127,12 @@ class Home(ctx: Context, private val calls: Calls) : ViewGroup(ctx) {
 
     /** The bin, on phones with no rail to hold it. */
     inner class Bin(c: Context) : ViewGroup(c) {
-        val cup = Tumbler(c, true) {}; private val p = Paint(); private val empty = Pill(c, "Empty", null, Pill.How.FOIL, 50) { calls.empty() }; private var say = ""; var slim = false
+        val cup = Basin(c, true) {}; private val p = Paint(); private val empty = Pill(c, "Empty", null, Pill.How.FOIL, 50) { calls.empty() }; private var say = ""; var slim = false
         init { setWillNotDraw(false); clipChildren = false; isClickable = true; isFocusable = true; addView(cup); addView(empty); setOnClickListener { tick(); calls.go(Pane.BIN, null) } }
         fun tell() { say = if (Phone.binned.isEmpty()) "Empty" else "${Words.size(Phone.binSize)}, ${Words.count(Phone.binned.size, "item")}"; contentDescription = "Recycle Bin, $say"; val v = if (Phone.binned.isEmpty()) GONE else VISIBLE; if (empty.visibility != v) { empty.visibility = v; requestLayout() }; cup.tell(); empty.invalidate(); invalidate() }
         override fun drawableStateChanged() { super.drawableStateChanged(); invalidate() }
-        override fun onMeasure(w: Int, h: Int) { val hi = context.px(if (slim) 62 else 104); setMeasuredDimension(MeasureSpec.getSize(w), hi); cup.measure(MeasureSpec.makeMeasureSpec(hi, MeasureSpec.EXACTLY), 0); empty.measure(MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(w) / 2, MeasureSpec.AT_MOST), 0) }
-        override fun onLayout(ch: Boolean, l: Int, t: Int, r: Int, b: Int) { cup.layout(0, 0, height, height); empty.layout(width - context.px(16) - empty.measuredWidth, (height - empty.measuredHeight) / 2, width - context.px(16), (height + empty.measuredHeight) / 2) }
+        override fun onMeasure(w: Int, h: Int) { val hi = context.px(if (slim) 62 else 104); setMeasuredDimension(MeasureSpec.getSize(w), hi); cup.measure(MeasureSpec.makeMeasureSpec(hi - context.px(8), MeasureSpec.EXACTLY), 0); empty.measure(MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(w) / 2, MeasureSpec.AT_MOST), 0) }
+        override fun onLayout(ch: Boolean, l: Int, t: Int, r: Int, b: Int) { cup.layout(context.px(8), context.px(4), context.px(8) + cup.measuredWidth, context.px(4) + cup.measuredHeight); empty.layout(width - context.px(16) - empty.measuredWidth, (height - empty.measuredHeight) / 2, width - context.px(16), (height + empty.measuredHeight) / 2) }
         override fun onDraw(c: Canvas) {
             val r = RectF(d / 2, d / 2, width - d / 2, height - d / 2); val q = (if (slim) 26 else 30) * d; p.fresh(); p.shader = LinearGradient(width * .35f, 0f, width.toFloat(), 0f, 0, if (isPressed) 0x662C7A52 else 0x402C7A52, Shader.TileMode.CLAMP); c.drawRoundRect(r, q, q, p); p.fresh(); p.style = Paint.Style.STROKE; p.strokeWidth = (if (isFocused) 2 else 1) * d; p.color = if (isFocused) Tint.champ else Tint.line; c.drawRoundRect(r, q, q, p)
             val x = height + 4 * d; val room = (if (empty.visibility == VISIBLE) empty.left - 8 * d else width - 16 * d) - x; val a = context.whole("Recycle Bin", if (slim) 21f else 25f, room, Tint.ink, display = true); val s = context.whole(say, 14.5f, room, Tint.mute); val all = a.descent() - a.ascent() + s.descent() - s.ascent(); var y = (height - all) / 2 - a.ascent(); c.drawText("Recycle Bin", x, y, a); y += a.descent() - s.ascent(); c.drawText(say, x, y, s)

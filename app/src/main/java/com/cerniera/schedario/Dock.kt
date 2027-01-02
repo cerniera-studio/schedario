@@ -223,7 +223,8 @@ class Dock(ctx: Context, private val calls: Calls) : ViewGroup(ctx) {
     private fun body(w: Float, h: Float): Path {
         val k = "$w|$h|$live|${if (live > 0) tx else 0f}|$near|$far"; if (k == cast) return body; cast = k; body.rewind(); val q = 38 * d; val cy = h - slim / 2f; val g = ((h - slim) / maxOf(1f, (deep - slim).toFloat())).coerceIn(0f, 1f); fun mix(a: Float, b: Float) = a + (b - a) * g
         // One S from the top edge to the point, halved, so that grown the two halves can become a corner and a side
-        fun s(x: Float, y: Float) = x to y; fun half(a: Pair<Float, Float>, b: Pair<Float, Float>) = (a.first + b.first) / 2 to (a.second + b.second) / 2
+        fun s(x: Float, y: Float) = x to y
+        fun half(a: Pair<Float, Float>, b: Pair<Float, Float>) = (a.first + b.first) / 2 to (a.second + b.second) / 2
         class End(far: Float) { val a = s(-q, 0f); val b = s(-3 * d, 0f); val c = s(-2 * d + far * .05f, cy); val e = s(far, cy); val ab = half(a, b); val bc = half(b, c); val ce = half(c, e); val abc = half(ab, bc); val bce = half(bc, ce); val m = half(abc, bce) }
         val r = End(far); val l = End(near); val u = 33 * d
         body.moveTo(q, 0f); var x = q; while (x < w - q) { val z = (x - tx) / (40 * d); body.lineTo(x, -5.5f * d * live * exp(-z * z) * minOf(1f, minOf(x - q, w - q - x) / (26 * d))); x += 4 * d }; body.lineTo(w - q, 0f)

@@ -37,9 +37,11 @@ object Sky {
     /** Where the bright edges run, for a page [w] by [h] with a rail [r] wide, or none. */
     fun lines(w: Float, h: Float, r: Float): Pair<FloatArray, FloatArray> {
         val a = if (r > 0) floatArrayOf(r + 34, -20f, r - 6, h * .16f, r + 22, h * .27f, r + 16, h * .40f, r + 10, h * .54f, r - 44, h * .60f, r - 34, h * .74f, r - 24, h * .90f, r + 40, h - 6, w * .62f, h + 26)
-            else if (w < h * .70f) floatArrayOf(-20f, h * .52f, w * .05f, h * .60f, w * .010f, h * .68f, w * .020f, h * .78f, w * .028f, h * .865f, w * .015f, h * .915f, w * .16f, h * .948f, w * .42f, h * .998f, w * .84f, h * .985f, w + 30, h * .90f)
-            else floatArrayOf(-20f, h * .60f, w * .12f, h * .70f, w * .02f, h * .86f, w * .34f, h * .95f, w * .6f, h * 1.03f, w * .8f, h * .98f, w + 30, h * .86f)
-        val x = if (r > 0) r + w * .34f else w * .52f; return a to floatArrayOf(x, -24f, x + w * .12f, h * .10f, w * .90f, h * .05f, w + 30, h * .19f)
+            // With no rail it comes down the margin and under the foot of the page into the dock. It never runs through words
+            else floatArrayOf(-20f, h * .52f, 20f, h * .60f, 4f, h * .68f, 8f, h * .78f, 11.5f, h * .865f, 6f, h * .915f, minOf(w * .16f, 90f), h * .948f, w * .42f, h * .998f, w * .84f, h * .985f, w + 30, h * .90f)
+        // The other, over the top corner: clear of a second panel's greeting, and above the folders' own line on a page that's short
+        return a to if (r > 0) { val x = r + w * .34f; if (h < w * .62f) floatArrayOf(x, -24f, x + w * .12f, h * .03f, w * .90f, h * .005f, w + 30, h * .075f) else floatArrayOf(x, -24f, x + w * .12f, h * .10f, w * .90f, h * .05f, w + 30, h * .19f) }
+            else if (w > h * .70f) floatArrayOf(w * .78f, -24f, w * .85f, h * .10f, w * .95f, h * .05f, w + 30, h * .19f) else floatArrayOf(w * .52f, -24f, w * .64f, h * .10f, w * .90f, h * .05f, w + 30, h * .19f)
     }
     fun paint(c: Canvas, w: Float, h: Float, r: Float, n: Boolean) {
         val p = Paint(); c.drawColor(if (n) 0xFF050907.toInt() else 0xFFEAE4D7.toInt()); p.shader = RadialGradient(w * .75f, h * .95f, h * .8f, if (n) 0xA0123526.toInt() else 0x80B9C9B4.toInt(), 0, Shader.TileMode.CLAMP); c.drawRect(0f, 0f, w, h, p)

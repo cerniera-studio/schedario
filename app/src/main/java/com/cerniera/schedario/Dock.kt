@@ -185,7 +185,7 @@ class Dock(ctx: Context, private val calls: Calls) : ViewGroup(ctx) {
     var offered = false; set(v) { if (field != v) { field = v; if (v) tick(); invalidate() } }
 
     /** The keys stand clear of the curve at either end, as far as each can still be 48 dp wide. */
-    private fun pad(w: Int) = ((w - maxOf(rest.count { it.there }, acts.size) * context.px(48)) / 2).coerceIn(context.px(4), context.px(11))
+    private fun pad(w: Int) = ((w - maxOf(rest.count { it.there } * context.px(48) + (if (rest.any { it.there && it.a == Do.LAST }) context.px(42) else 0), acts.size * context.px(48))) / 2).coerceIn(context.px(4), context.px(11))
     override fun onMeasure(ws: Int, hs: Int) {
         val w = MeasureSpec.getSize(ws); setMeasuredDimension(w, (slim + (deep - slim) * grown).toInt()); fun View.at(a: Int, b: Int) = measure(MeasureSpec.makeMeasureSpec(a, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(b, MeasureSpec.EXACTLY))
         val n = rest.count { it.there }; val inner = w - 2 * pad(w); val named = rest.any { it.there && it.a == Do.LAST }; val k = if (named && inner / (n + .35) >= context.px(48)) 1.35 else 1.0; val one = inner / (n + if (named) k - 1 else 0.0); rest.forEach { it.at(if (it.there) (one * if (it.a == Do.LAST) k else 1.0).toInt() else 0, slim) }; if (acts.isNotEmpty()) acts.forEach { it.at(inner / acts.size, slim) }; count.at(w, deep - slim); naming.at(w, slim); going.at(w, slim)

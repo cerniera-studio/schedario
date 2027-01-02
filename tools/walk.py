@@ -174,6 +174,13 @@ if not A16 and ONE:
     words("Undo"); s = until(lambda s: there("Movies/Old/Regatta.mp4") and there("Movies/Old/Tide race.mp4"), 15); say(there("Movies/Old/Regatta.mp4") and there("Movies/Old/Tide race.mp4") and binned() == was, "Undo brings all four back")
     s = room(); words("All of Copies"); until(lambda s: s["chosen"] == 3); words("Move to the bin"); s = until(lambda s: s["went"] == 3, 20); say(there("Pictures/Coast/Harbour.jpg") and not there("Download/IMG-0412.jpg") and there("Download/Wallpaper pack.zip") != there("Documents/House/wallpaper_pack_final.zip"), f"One of each is kept: {s['went']} went")
     words("Free it now"); s = until(lambda s: s["sheet"]); time.sleep(.6); shot("02h-sure"); words("Delete"); s = until(lambda s: s["went"] == 0 and not s["sheet"], 20); time.sleep(1); shot("02h-freed"); say(binned() == was and there("Movies/Old/Regatta.mp4"), f"Freed for good, after being asked, and nothing else with it: {s['said']}")
+    # A heavy bin: it sinks with what's in it
+    s = room()
+    for _ in range(5):
+        if h * .35 < mid(s["says"].get(starts(s, "Regatta.mp4"), [0, 0, 0, 0]))[1] < h * .8: break
+        sh("input", "swipe", *map(str, (w // 2, int(h * .78), w // 2, int(h * .50), 700))); time.sleep(1); s = state()
+    tap(mid(s["says"][starts(s, "Regatta.mp4")])); until(lambda s: s["chosen"] == 1); words("Move to the bin"); until(lambda s: s["went"] == 1, 20); go("--es", "right", "home", "--ei", "now", "1"); s = until(lambda s: s.get("read") and starts(s, "Recycle Bin, 1.9 GB")); time.sleep(1.5); shot("02h-heavy-bin"); say(starts(s, "Recycle Bin, 1.9 GB"), "The bin says what it holds")
+    shape(*MAIN, 0); go("--es", "right", "home", "--ei", "now", "1"); time.sleep(3); shot("02h-heavy-bin-main"); shape(*COVER, 0); sh("rm -rf \"/sdcard/.Schedario/bin/$(ls -t /sdcard/.Schedario/bin | head -1)\"")
     # They are wanted again further on
     sh("cp /sdcard/Pictures/Coast/Harbour.jpg /sdcard/Download/IMG-0412.jpg; cp /sdcard/Pictures/Garden/Quince.jpg '/sdcard/Documents/Quince tree.jpg'; [ -e '/sdcard/Download/Wallpaper pack.zip' ] && cp '/sdcard/Download/Wallpaper pack.zip' /sdcard/Documents/House/wallpaper_pack_final.zip || cp /sdcard/Documents/House/wallpaper_pack_final.zip '/sdcard/Download/Wallpaper pack.zip'"); tidy()
     s = open_at("--es", "right", "clear:cache", "--ei", "now", "1"); time.sleep(1); shot("02i-app-cache"); say(len(pane(s)["cells"]) > 1, f"Each app's cache: {pane(s)['items'][:4]}"); s = open_at("--es", "right", "type:apps", "--ei", "now", "1"); shot("02j-apps"); say(len(pane(s)["cells"]) > 1, "The apps, by size")

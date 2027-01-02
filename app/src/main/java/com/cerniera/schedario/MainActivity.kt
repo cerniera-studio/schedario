@@ -490,7 +490,7 @@ class MainActivity : Activity(), Pane.Host, Panes.Calls, Viewer.Calls, Side.Call
         val home = p.homes.firstOrNull(); val to = p.leaves.firstOrNull()?.let { h -> val (x, y) = at(h); val (a, b) = (h as Filling).heart(); android.graphics.PointF(x + a, y + b) }; val cup = if (p.rw > 0 && p.rail.glass.visibility == View.VISIBLE) p.rail.glass else home?.start?.bin?.cup?.takeIf { it.isShown }
         val from = p.panes.firstOrNull { it.path == Pane.BIN && it.visibility == View.VISIBLE && it.seek == null }?.cells()?.filter { c -> paths == null || c.item?.path in paths }?.mapNotNull { c -> val (x, y) = at(c); c.item?.let { Reader.ready(it, (96 * d).toInt()) }?.let { b -> b to RectF(x, y + 9 * d, x + 52 * d, y + 61 * d) } }.orEmpty()
             .ifEmpty { p.panes.firstOrNull { it.inRoom && it.visibility == View.VISIBLE }?.let { q -> went?.takeIf { w -> paths != null && w.steps.any { it.second.path in paths } }?.let { w -> val (x, y) = at(q.dock); val s = 40 * d; w.seen.mapIndexed { i, b -> val a = x + q.dock.width * (i + 1f) / (w.seen.size + 1); b to RectF(a - s / 2, y + 12 * d, a + s / 2, y + 12 * d + s) } } }.orEmpty() }
-            .ifEmpty { cup?.let { v -> val (x, y) = at(v); val q = v.box; val g = q.width() / d; v.held.zip(Vessel.spots(g)).mapNotNull { (c, s) -> c.pic?.let { it to RectF(x + q.left + (s.first - g * .13f) * d, y + (s.second - g * .16f) * d, x + q.left + (s.first + g * .13f) * d, y + (s.second + g * .22f) * d) } } }.orEmpty() }
+            .ifEmpty { cup?.let { v -> val (x, y) = at(v); v.pieces().map { (b, r) -> r.offset(x, y); b to r } }.orEmpty() }
         if (from.isNotEmpty()) p.dust = Dust(from, to, d) {}
     }
 

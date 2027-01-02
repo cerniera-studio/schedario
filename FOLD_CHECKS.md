@@ -38,7 +38,7 @@ Things the emulator can't show, checked by hand on the Galaxy Z Fold 8 Ultra. Of
 
 - [x] Sliding on the left changes the brightness and on the right the volume, and both columns say the level
 - [x] Closing puts the phone's own brightness back
-- [ ] Tapping twice at a side skips ten seconds; holding plays at double speed; Lock stops everything but Unlock
+- [x] Tapping twice at a side skips ten seconds; holding plays at double speed; Lock stops everything but Unlock
 - [x] A film can be pinched closer
 - [x] Sort a folder by date, then size, then name: swiping follows each
 

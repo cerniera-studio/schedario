@@ -830,6 +830,7 @@ class MainActivity : Activity(), Pane.Host, Panes.Calls, Viewer.Calls, Side.Call
             "Slide along the dock" to "Rest a thumb on it and each mark says its name. Slide to the one you want and let go.",
             "Choose many at once" to "Press Select, or hold a file. Then slide sideways across the others: all you pass are taken. Rename, Move, Copy and the rest are in the dock.",
             "Carry it to a folder" to "Hold, then move. Wait over a folder and it opens. The outer edge goes up a folder, the inner one to the other panel, and the dock becomes the bin.",
+            "When your files came" to "Home's wave has a swell for each month, as tall as what came in it and in the colour of what most of it was. Tap one to open it, or rest a finger and run along to compare.",
             "Two panels" to "On the cover, swipe from one to the other. On the main screen, the dock's third mark opens both. Each keeps its own place and order.",
             "Watching something" to "Slide up or down on the left for brightness, on the right for volume. Tap twice at a side for ten seconds; hold for double speed.")
         private val OWN = setOf("Android", Environment.DIRECTORY_ALARMS, Environment.DIRECTORY_AUDIOBOOKS, Environment.DIRECTORY_DCIM, Environment.DIRECTORY_DOCUMENTS, Environment.DIRECTORY_DOWNLOADS, Environment.DIRECTORY_MOVIES, Environment.DIRECTORY_MUSIC,

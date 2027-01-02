@@ -37,8 +37,11 @@ object Sky {
     /** Where the bright edges run, for a page [w] by [h] with a rail [r] wide, or none. */
     fun lines(w: Float, h: Float, r: Float): Pair<FloatArray, FloatArray> {
         val a = if (r > 0) floatArrayOf(r + 34, -20f, r - 6, h * .16f, r + 22, h * .27f, r + 16, h * .40f, r + 10, h * .54f, r - 44, h * .60f, r - 34, h * .74f, r - 24, h * .90f, r + 40, h - 6, w * .62f, h + 26)
-            else floatArrayOf(-20f, h * .60f, w * .12f, h * .70f, w * .02f, h * .86f, w * .34f, h * .95f, w * .6f, h * 1.03f, w * .8f, h * .98f, w + 30, h * .86f)
-        val x = if (r > 0) r + w * .34f else w * .52f; return a to floatArrayOf(x, -24f, x + w * .12f, h * .10f, w * .90f, h * .05f, w + 30, h * .19f)
+            // With no rail it comes down the margin and under the foot of the page into the dock. It never runs through words
+            else floatArrayOf(-20f, h * .52f, 20f, h * .60f, 4f, h * .68f, 8f, h * .78f, 11.5f, h * .865f, 6f, h * .915f, minOf(w * .16f, 90f), h * .948f, w * .42f, h * .998f, w * .84f, h * .985f, w + 30, h * .90f)
+        // The other, over the top corner: clear of a second panel's greeting, and above the folders' own line on a page that's short
+        return a to if (r > 0) { val x = r + w * .34f; if (h < w * .62f) floatArrayOf(x, -24f, x + w * .12f, h * .03f, w * .90f, h * .005f, w + 30, h * .075f) else floatArrayOf(x, -24f, x + w * .12f, h * .10f, w * .90f, h * .05f, w + 30, h * .19f) }
+            else if (w > h * .70f) floatArrayOf(w * .78f, -24f, w * .85f, h * .10f, w * .95f, h * .05f, w + 30, h * .19f) else floatArrayOf(w * .52f, -24f, w * .64f, h * .10f, w * .90f, h * .05f, w + 30, h * .19f)
     }
     fun paint(c: Canvas, w: Float, h: Float, r: Float, n: Boolean) {
         val p = Paint(); c.drawColor(if (n) 0xFF050907.toInt() else 0xFFEAE4D7.toInt()); p.shader = RadialGradient(w * .75f, h * .95f, h * .8f, if (n) 0xA0123526.toInt() else 0x80B9C9B4.toInt(), 0, Shader.TileMode.CLAMP); c.drawRect(0f, 0f, w, h, p)
@@ -157,6 +160,8 @@ class Ribbon(val w: Float, private val m: List<Sets.Swell>, private val l: Float
 
     /** One light runs the whole line, as Fold Motion's do: a single head, the line behind it left glowing, then at rest. [u] past 1.55 is over. */
     private val q = Paint(); private val s = Path()
+    /** Where its head is, across. */
+    fun head(u: Float): Float { val e = u.coerceIn(0f, 1f); val k = if (e < .5f) 2 * e * e else 1 - (2 - 2 * e) * (2 - 2 * e) / 2; return line[(k * (line.size / 2 - 1)).toInt() * 2] }
     fun sweep(c: Canvas, u: Float) {
         if (u <= 0 || u > 1.55f) return; val m = line.size / 2; val e = minOf(1f, u); val k = if (e < .5f) 2 * e * e else 1 - (2 - 2 * e) * (2 - 2 * e) / 2; val at = (k * (m - 1)).toInt(); val fade = if (u > 1) maxOf(0f, 1 - (u - 1) / .55f) else 1f
         fun seg(a: Int, colour: Int, wide: Float, glow: Float) { if (at - a < 2) return; q.fresh(); q.style = Paint.Style.STROKE; q.strokeCap = Paint.Cap.ROUND; q.strokeJoin = Paint.Join.ROUND; q.strokeWidth = wide; q.color = colour; if (glow > 0) q.setShadowLayer(glow, 0f, 0f, 0xFFFFDF9A.toInt()); c.drawPath(strand(a, at + 1, s), q) }

@@ -23,6 +23,8 @@ object Phone {
     @Volatile var lots: Map<String, Lot> = emptyMap(); private set
     /** What could go, each thing in one place: see [Sets.apart]. */
     @Volatile var room: Map<String, List<Leaf>> = emptyMap(); private set
+    /** What he'd miss least, all told: copies, old install files and old screenshots. Nothing until it's worth saying. */
+    val easy get() = listOf(Sets.COPIES, Sets.OLD_INSTALLS, Sets.SHOTS).sumOf { id -> room[id]?.sumOf { it.size } ?: 0L }.let { if (it < 50_000_000) 0L else it }
     /** These have gone, and are seen to go before the phone has been read again. */
     fun drop(gone: Set<String>) { room = room.mapValues { (_, l) -> l.filter { it.path !in gone } }.filterValues { it.isNotEmpty() } }
     /** Under a twentieth of the phone is left. */
